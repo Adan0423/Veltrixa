@@ -1,0 +1,36 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Instalar .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 9.0.x
+
+      - name: Instalar Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+
+      - name: Probar Rust
+        run: cargo test --manifest-path native/Cargo.toml --target x86_64-pc-windows-msvc
+
+      - name: Compilar Rust
+        run: cargo build --release --manifest-path native/Cargo.toml --target x86_64-pc-windows-msvc
+
+      - name: Restaurar
+        run: dotnet restore Veltrixa.sln
+
+      - name: Compilar
+        run: dotnet build Veltrixa.sln -c Release -p:Platform=x64 --no-restore
+
+      - name: Ejecutar tests
+        run: dotnet test Tests/Veltrixa.Tests.csproj -c Release -p:Platform=x64 --no-build

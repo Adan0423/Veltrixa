@@ -17,6 +17,12 @@ public sealed partial class DashboardWindow : Window
         ViewModel = new MonitorViewModel(((App)Application.Current).MemoryService, monitor, Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread());
         InitializeComponent();
         ConfigureWindow();
+        ThemeSelector.SelectedIndex = AppSettingsService.Current.Values.Theme switch
+        {
+            "Light" => 1,
+            "Dark" => 2,
+            _ => 0
+        };
         MainTabs.SelectionChanged += (_, _) => _monitor.SetDashboardState(true, MainTabs.SelectedIndex == 2);
         _monitor.SetDashboardState(true, false);
         Closed += (_, _) => { _monitor.SetDashboardState(false, false); ViewModel.Dispose(); };
@@ -45,12 +51,26 @@ public sealed partial class DashboardWindow : Window
             var visible = appWindow.Presenter is not OverlappedPresenter presenter ||
                           presenter.State != OverlappedPresenterState.Minimized;
             _monitor.SetDashboardState(visible, visible && MainTabs.SelectedIndex == 2);
+            if (visible)
+            {
+                var size = appWindow.Size;
+                var settings = AppSettingsService.Current.Values;
+                if (settings.DashboardWidth != size.Width || settings.DashboardHeight != size.Height)
+                {
+                    settings.DashboardWidth = size.Width;
+                    settings.DashboardHeight = size.Height;
+                    AppSettingsService.Current.Save();
+                }
+            }
         };
-        appWindow.Resize(new SizeInt32(1080, 720));
+        var settings = AppSettingsService.Current.Values;
+        appWindow.Resize(new SizeInt32(
+            Math.Max(800, settings.DashboardWidth),
+            Math.Max(600, settings.DashboardHeight)));
         appWindow.Title = "Veltrixa";
         try
         {
-            var iconPath = System.IO.Path.Combine(System.AppContext.BaseDirectory, "Assets", "app_icon.ico");
+            var iconPath = System.IO.Path.Combine(System.AppContext.BaseDirectory, "Assets", "app_icon-v2.ico");
             if (System.IO.File.Exists(iconPath))
             {
                 appWindow.SetIcon(iconPath);
@@ -73,11 +93,19 @@ public sealed partial class DashboardWindow : Window
     private void ThemeSelector_SelectionChanged(object sender, Microsoft.UI.Xaml.Controls.SelectionChangedEventArgs e)
     {
         if (ThemeSelector.SelectedItem is not Microsoft.UI.Xaml.Controls.ComboBoxItem item) return;
-        RootGrid.RequestedTheme = item.Tag?.ToString() switch
+        var theme = item.Tag?.ToString() switch
         {
             "Light" => ElementTheme.Light,
             "Dark" => ElementTheme.Dark,
             _ => ElementTheme.Default
         };
+        RootGrid.RequestedTheme = theme;
+        AppSettingsService.Current.Values.Theme = item.Tag?.ToString() switch
+        {
+            "Light" => "Light",
+            "Dark" => "Dark",
+            _ => "Default"
+        };
+        AppSettingsService.Current.Save();
     }
 }

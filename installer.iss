@@ -28,7 +28,7 @@ SolidCompression=yes
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0.19041
-SetupIconFile=Assets\app_icon.ico
+SetupIconFile=Assets\app_icon-v2.ico
 UninstallDisplayIcon={app}\{#MyAppExeName}
 PrivilegesRequired=admin
 WizardStyle=modern
@@ -50,4 +50,58 @@ Name: "{autoprograms}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; WorkingD
 Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: desktopicon; WorkingDir: "{app}"
 
 [Run]
-Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#StringChange(MyAppName, '&', '&&')}}"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#StringChange(MyAppName, '&', '&&')}}"; Flags: nowait postinstall skipifsilent runasoriginaluser
+
+[Code]
+function RunServiceManager(const ScriptPath, Action, ServicePath: String; var ResultCode: Integer): Boolean;
+var
+  Parameters: String;
+begin
+  ResultCode := -1;
+  Parameters := '-NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "' + ScriptPath + '" ' + Action;
+  if ServicePath <> '' then
+    Parameters := Parameters + ' -ServicePath "' + ServicePath + '"';
+  Result := Exec(
+    ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
+    Parameters, '', SW_HIDE, ewWaitUntilTerminated, ResultCode) and (ResultCode = 0);
+end;
+
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  ScriptPath: String;
+  ResultCode: Integer;
+begin
+  ScriptPath := '{#PublishDir}\service\Manage-StandbyService.ps1';
+  if RunServiceManager(ScriptPath, 'Stop', '', ResultCode) then
+    Result := ''
+  else
+    Result := 'No se pudo detener el servicio de memoria Standby antes de actualizar Veltrixa.';
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+var
+  ScriptPath: String;
+  ServicePath: String;
+  ResultCode: Integer;
+begin
+  if CurStep = ssPostInstall then
+  begin
+    ScriptPath := ExpandConstant('{app}\service\Manage-StandbyService.ps1');
+    ServicePath := ExpandConstant('{app}\service\Veltrixa.StandbyService.exe');
+    if not RunServiceManager(ScriptPath, 'Install', ServicePath, ResultCode) then
+      RaiseException('No se pudo instalar o iniciar el servicio Standby (código ' + IntToStr(ResultCode) + ').');
+  end;
+end;
+
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+var
+  ScriptPath: String;
+  ResultCode: Integer;
+begin
+  if CurUninstallStep = usUninstall then
+  begin
+    ScriptPath := ExpandConstant('{app}\service\Manage-StandbyService.ps1');
+    if FileExists(ScriptPath) and not RunServiceManager(ScriptPath, 'Uninstall', '', ResultCode) then
+      RaiseException('No se pudo detener y eliminar el servicio Standby (código ' + IntToStr(ResultCode) + ').');
+  end;
+end;

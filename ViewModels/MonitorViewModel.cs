@@ -7,7 +7,7 @@ using System.Collections.ObjectModel;
 namespace Veltrixa.ViewModels;
 
 /// <summary>Shared session state. All binding notifications run on the UI thread.</summary>
-public partial class MonitorViewModel : ObservableObject, IDisposable
+public class MonitorViewModel : ObservableObject, IDisposable
 {
     private readonly MemoryService _memory;
     private readonly MonitoringCoordinator _monitor;
@@ -18,44 +18,83 @@ public partial class MonitorViewModel : ObservableObject, IDisposable
     private Task? _cleanTask;
 
     public ObservableCollection<ProcessMemoryItem> TopProcesses { get; } = new();
-    [ObservableProperty] public partial string InstalledRam { get; set; } = "—";
-    [ObservableProperty] public partial string TotalRam { get; set; } = "—";
-    [ObservableProperty] public partial string UsedRam { get; set; } = "—";
-    [ObservableProperty] public partial string AvailableRam { get; set; } = "—";
-    [ObservableProperty] public partial string Standby { get; set; } = "—";
-    [ObservableProperty] public partial string StandbyPercent { get; set; } = "Sin lectura";
-    [ObservableProperty] public partial string StandbyPercentShort { get; set; } = "";
-    [ObservableProperty] public partial double StandbyProgress { get; set; }
-    [ObservableProperty] public partial double UsedPercent { get; set; }
-    [ObservableProperty] public partial double AvailablePercent { get; set; }
-    [ObservableProperty] public partial string MemorySummary { get; set; } = "Leyendo memoria de Windows…";
-    [ObservableProperty] public partial string CpuTemperature { get; set; } = "—";
-    [ObservableProperty] public partial string GpuTemperature { get; set; } = "—";
-    [ObservableProperty] public partial bool HasCpuTemperature { get; set; }
-    [ObservableProperty] public partial bool HasGpuTemperature { get; set; }
-    [ObservableProperty] public partial bool HasStandby { get; set; }
-    [ObservableProperty] public partial string GpuHotspot { get; set; } = "—";
-    [ObservableProperty] public partial string CpuLoad { get; set; } = "—";
-    [ObservableProperty] public partial string GpuLoad { get; set; } = "—";
-    [ObservableProperty] public partial string GpuVram { get; set; } = "—";
-    [ObservableProperty] public partial string CpuFan { get; set; } = "—";
-    [ObservableProperty] public partial string GpuFan { get; set; } = "—";
-    [ObservableProperty] public partial string CpuName { get; set; } = "Procesador";
-    [ObservableProperty] public partial string GpuName { get; set; } = "Gráfica";
-    [ObservableProperty] public partial string StorageInfo { get; set; } = "Leyendo unidad del sistema…";
-    [ObservableProperty] public partial string SensorStatus { get; set; } = "Detectando sensores…";
-    [ObservableProperty] public partial string LastUpdated { get; set; } = "Esperando primera lectura";
-    [ObservableProperty] public partial string MonitoringStatus { get; set; } = "Iniciando monitoreo";
-    [ObservableProperty] public partial string StatusMessage { get; set; } = "";
-    [ObservableProperty] public partial bool HasStatus { get; set; }
-    [ObservableProperty] public partial string LastClean { get; set; } = "Sin limpiezas en esta sesión";
-    [ObservableProperty] public partial string Released { get; set; } = "—";
-    [ObservableProperty] public partial bool IsCleaning { get; set; }
-    [ObservableProperty] public partial bool CanClean { get; set; }
-    [ObservableProperty] public partial bool IsRefreshingProcesses { get; set; } = true;
-    [ObservableProperty] public partial bool HasProcesses { get; set; }
-    [ObservableProperty] public partial bool IsProcessListEmpty { get; set; } = true;
-    [ObservableProperty] public partial string ProcessEmptyMessage { get; set; } = "Leyendo procesos…";
+    private string _installedRam = "—";
+    private string _totalRam = "—";
+    private string _usedRam = "—";
+    private string _availableRam = "—";
+    private string _standby = "—";
+    private string _standbyPercent = "Sin lectura";
+    private string _standbyPercentShort = "";
+    private double _standbyProgress;
+    private double _usedPercent;
+    private double _availablePercent;
+    private string _memorySummary = "Leyendo memoria de Windows…";
+    private string _cpuTemperature = "—";
+    private string _gpuTemperature = "—";
+    private bool _hasCpuTemperature;
+    private bool _hasGpuTemperature;
+    private bool _hasStandby;
+    private string _gpuHotspot = "—";
+    private string _cpuLoad = "—";
+    private string _gpuLoad = "—";
+    private string _gpuVram = "—";
+    private string _cpuFan = "—";
+    private string _gpuFan = "—";
+    private string _cpuName = "Procesador";
+    private string _gpuName = "Gráfica";
+    private string _storageInfo = "Leyendo unidad del sistema…";
+    private string _sensorStatus = "Detectando sensores…";
+    private string _lastUpdated = "Esperando primera lectura";
+    private string _monitoringStatus = "Iniciando monitoreo";
+    private string _statusMessage = "";
+    private bool _hasStatus;
+    private string _lastClean = "Sin limpiezas en esta sesión";
+    private string _released = "—";
+    private bool _isCleaning;
+    private bool _canClean;
+    private bool _isRefreshingProcesses = true;
+    private bool _hasProcesses;
+    private bool _isProcessListEmpty = true;
+    private string _processEmptyMessage = "Leyendo procesos…";
+
+    public string InstalledRam { get => _installedRam; set => SetProperty(ref _installedRam, value); }
+    public string TotalRam { get => _totalRam; set => SetProperty(ref _totalRam, value); }
+    public string UsedRam { get => _usedRam; set => SetProperty(ref _usedRam, value); }
+    public string AvailableRam { get => _availableRam; set => SetProperty(ref _availableRam, value); }
+    public string Standby { get => _standby; set => SetProperty(ref _standby, value); }
+    public string StandbyPercent { get => _standbyPercent; set => SetProperty(ref _standbyPercent, value); }
+    public string StandbyPercentShort { get => _standbyPercentShort; set => SetProperty(ref _standbyPercentShort, value); }
+    public double StandbyProgress { get => _standbyProgress; set => SetProperty(ref _standbyProgress, value); }
+    public double UsedPercent { get => _usedPercent; set => SetProperty(ref _usedPercent, value); }
+    public double AvailablePercent { get => _availablePercent; set => SetProperty(ref _availablePercent, value); }
+    public string MemorySummary { get => _memorySummary; set => SetProperty(ref _memorySummary, value); }
+    public string CpuTemperature { get => _cpuTemperature; set => SetProperty(ref _cpuTemperature, value); }
+    public string GpuTemperature { get => _gpuTemperature; set => SetProperty(ref _gpuTemperature, value); }
+    public bool HasCpuTemperature { get => _hasCpuTemperature; set => SetProperty(ref _hasCpuTemperature, value); }
+    public bool HasGpuTemperature { get => _hasGpuTemperature; set => SetProperty(ref _hasGpuTemperature, value); }
+    public bool HasStandby { get => _hasStandby; set => SetProperty(ref _hasStandby, value); }
+    public string GpuHotspot { get => _gpuHotspot; set => SetProperty(ref _gpuHotspot, value); }
+    public string CpuLoad { get => _cpuLoad; set => SetProperty(ref _cpuLoad, value); }
+    public string GpuLoad { get => _gpuLoad; set => SetProperty(ref _gpuLoad, value); }
+    public string GpuVram { get => _gpuVram; set => SetProperty(ref _gpuVram, value); }
+    public string CpuFan { get => _cpuFan; set => SetProperty(ref _cpuFan, value); }
+    public string GpuFan { get => _gpuFan; set => SetProperty(ref _gpuFan, value); }
+    public string CpuName { get => _cpuName; set => SetProperty(ref _cpuName, value); }
+    public string GpuName { get => _gpuName; set => SetProperty(ref _gpuName, value); }
+    public string StorageInfo { get => _storageInfo; set => SetProperty(ref _storageInfo, value); }
+    public string SensorStatus { get => _sensorStatus; set => SetProperty(ref _sensorStatus, value); }
+    public string LastUpdated { get => _lastUpdated; set => SetProperty(ref _lastUpdated, value); }
+    public string MonitoringStatus { get => _monitoringStatus; set => SetProperty(ref _monitoringStatus, value); }
+    public string StatusMessage { get => _statusMessage; set => SetProperty(ref _statusMessage, value); }
+    public bool HasStatus { get => _hasStatus; set => SetProperty(ref _hasStatus, value); }
+    public string LastClean { get => _lastClean; set => SetProperty(ref _lastClean, value); }
+    public string Released { get => _released; set => SetProperty(ref _released, value); }
+    public bool IsCleaning { get => _isCleaning; set => SetProperty(ref _isCleaning, value); }
+    public bool CanClean { get => _canClean; set => SetProperty(ref _canClean, value); }
+    public bool IsRefreshingProcesses { get => _isRefreshingProcesses; set => SetProperty(ref _isRefreshingProcesses, value); }
+    public bool HasProcesses { get => _hasProcesses; set => SetProperty(ref _hasProcesses, value); }
+    public bool IsProcessListEmpty { get => _isProcessListEmpty; set => SetProperty(ref _isProcessListEmpty, value); }
+    public string ProcessEmptyMessage { get => _processEmptyMessage; set => SetProperty(ref _processEmptyMessage, value); }
 
     public MonitorViewModel(MemoryService memory, MonitoringCoordinator monitor, DispatcherQueue dispatcher)
     {
@@ -80,7 +119,7 @@ public partial class MonitorViewModel : ObservableObject, IDisposable
         TotalRam = $"{value.TotalGb:F1} GB";
         UsedRam = $"{value.UsedGb:F1} GB";
         AvailableRam = $"{value.AvailableGb:F1} GB";
-        Standby = value.StandbyGb.HasValue ? $"{value.StandbyGb:F1} GB" : "—";
+        Standby = value.StandbyDisplay ?? "—";
         HasStandby = value.StandbyGb.HasValue;
         StandbyPercent = value.StandbyPercent.HasValue ? $"{value.StandbyPercent:F0}% de la RAM utilizable" : "Lectura no disponible";
         StandbyPercentShort = value.StandbyPercent.HasValue ? $"{value.StandbyPercent:F0}%" : "";
@@ -180,7 +219,7 @@ public partial class MonitorViewModel : ObservableObject, IDisposable
         IsCleaning = true;
         CanClean = false;
         HasStatus = true;
-        StatusMessage = "Limpiando caché standby…";
+        StatusMessage = "Liberando caché standby…";
         try
         {
             var result = await Task.Run(_memory.PurgeStandby);

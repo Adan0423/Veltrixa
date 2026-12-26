@@ -1,5 +1,8 @@
 using System.ComponentModel;
+using System.IO.Pipes;
 using System.Runtime.InteropServices;
+using System.Text;
+using Veltrixa.Contracts;
 using Veltrixa.Interop;
 using Veltrixa.Models;
 
@@ -60,41 +63,81 @@ public sealed class MemoryService : IDisposable
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
             var before = ReadSnapshot();
-            if (!TryEnablePrivilege("SeProfileSingleProcessPrivilege", out var privilege, out var error))
-                return new CleanResult(false, before.StandbyBytes, before.StandbyBytes, error);
 
-            int status;
-            string? restoreError = null;
             try
             {
-                var command = NativeMethods.MemoryPurgeStandbyList;
-                status = NativeMethods.NtSetSystemInformation(
-                    NativeMethods.SystemMemoryListInformation, ref command, sizeof(int));
-            }
-            finally
-            {
-                restoreError = privilege!.RestoreAndClose();
-            }
+                var response = RequestStandbyPurge();
+                if (response != StandbyPipeProtocol.SuccessResponse)
+                    return new CleanResult(false, before.StandbyBytes, before.StandbyBytes,
+                        GetPurgeFailureMessage(response));
 
-            if (status != 0)
-                return new CleanResult(false, before.StandbyBytes, null,
-                    $"No se pudo vaciar Standby (NTSTATUS 0x{status:X8}). Comprueba los permisos de administrador." + restoreError);
-
-            Thread.Sleep(180);
-            try
-            {
+                Thread.Sleep(180);
                 var after = ReadSnapshot();
                 var message = before.StandbyBytes.HasValue && after.StandbyBytes.HasValue
-                    ? "Caché Standby vaciada."
-                    : "Caché Standby vaciada; no se pudo medir la variación de memoria.";
-                return new CleanResult(true, before.StandbyBytes, after.StandbyBytes, message + restoreError);
+                    ? "Caché Standby liberada."
+                    : "Caché Standby liberada; no se pudo medir la variación de memoria.";
+                return new CleanResult(true, before.StandbyBytes, after.StandbyBytes, message);
             }
-            catch (Win32Exception)
+            catch (TimeoutException)
             {
-                return new CleanResult(true, before.StandbyBytes, null,
-                    "Caché Standby vaciada; no se pudo leer la memoria posterior." + restoreError);
+                return new CleanResult(false, before.StandbyBytes, before.StandbyBytes,
+                    "El servicio Standby no respondió a tiempo. Reinicia Veltrixa o reinstálala.");
+            }
+            catch (IOException)
+            {
+                return new CleanResult(false, before.StandbyBytes, before.StandbyBytes,
+                    "El servicio Standby no está disponible. Instala Veltrixa con el instalador oficial.");
+            }
+            catch (UnauthorizedAccessException)
+            {
+                return new CleanResult(false, before.StandbyBytes, before.StandbyBytes,
+                    "Windows denegó el acceso al servicio Standby. Reinstala Veltrixa con permisos de administrador.");
             }
         }
+    }
+
+    private static string? RequestStandbyPurge()
+    {
+        using var pipe = new NamedPipeClientStream(
+            ".",
+            StandbyPipeProtocol.PipeName,
+            PipeDirection.InOut,
+            PipeOptions.None);
+        pipe.Connect(5_000);
+
+        using var writer = new StreamWriter(pipe, new UTF8Encoding(false), 128, leaveOpen: true);
+        using var reader = new StreamReader(pipe, new UTF8Encoding(false), detectEncodingFromByteOrderMarks: false, 128, leaveOpen: true);
+        writer.WriteLine(StandbyPipeProtocol.PurgeRequest);
+        writer.Flush();
+
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(35));
+        try
+        {
+            return reader.ReadLineAsync(timeout.Token).AsTask().GetAwaiter().GetResult();
+        }
+        catch (OperationCanceledException) when (timeout.IsCancellationRequested)
+        {
+            throw new TimeoutException("The Standby service response timed out.");
+        }
+    }
+
+    private static string GetPurgeFailureMessage(string? response)
+    {
+        if (response is null)
+            return "El servicio Standby cerró la conexión sin completar la limpieza.";
+        if (response == "ERR:HELPER_MISSING")
+            return "Falta el componente de limpieza del servicio. Reinstala Veltrixa.";
+        if (response == "ERR:HELPER_START")
+            return "El servicio Standby no pudo iniciar la limpieza.";
+        if (response == "ERR:HELPER_TIMEOUT")
+            return "La limpieza de la memoria Standby excedió el tiempo de espera.";
+        if (response.StartsWith("ERR:HELPER:", StringComparison.Ordinal))
+            return $"No se pudo liberar la lista Standby (código {response["ERR:HELPER:".Length..]}).";
+        return response switch
+        {
+            "ERR:TIMEOUT" => "El servicio Standby no recibió la solicitud completa a tiempo.",
+            _ => "El servicio Standby rechazó la solicitud de limpieza."
+        };
     }
 
     // All PDH operations run under _sync, including close and retries.
@@ -168,82 +211,6 @@ public sealed class MemoryService : IDisposable
         if (_query != 0) NativeMethods.PdhCloseQuery(_query);
         _query = 0;
         _counters.Clear();
-    }
-
-    private static bool TryEnablePrivilege(string privilegeName, out PrivilegeLease? privilege, out string error)
-    {
-        privilege = null;
-        error = string.Empty;
-        if (!NativeMethods.OpenProcessToken(NativeMethods.GetCurrentProcess(),
-                NativeMethods.TOKEN_ADJUST_PRIVILEGES | NativeMethods.TOKEN_QUERY, out var token))
-        {
-            error = $"No se pudo abrir el token del proceso. Win32: {Marshal.GetLastWin32Error()}.";
-            return false;
-        }
-
-        nint buffer = 0;
-        try
-        {
-            if (!NativeMethods.LookupPrivilegeValue(null, privilegeName, out var luid))
-            {
-                error = $"No se encontró el privilegio de limpieza. Win32: {Marshal.GetLastWin32Error()}.";
-                return false;
-            }
-
-            var state = new NativeMethods.TOKEN_PRIVILEGES
-            {
-                PrivilegeCount = 1,
-                Privileges = new NativeMethods.LUID_AND_ATTRIBUTES { Luid = luid, Attributes = NativeMethods.SE_PRIVILEGE_ENABLED }
-            };
-            var size = Marshal.SizeOf<NativeMethods.TOKEN_PRIVILEGES>();
-            buffer = Marshal.AllocHGlobal(size + sizeof(uint));
-            Marshal.StructureToPtr(default(NativeMethods.TOKEN_PRIVILEGES), buffer, false);
-            if (!NativeMethods.AdjustTokenPrivileges(token, false, ref state, (uint)size, buffer, buffer + size))
-            {
-                error = $"No se pudo habilitar la limpieza. Win32: {Marshal.GetLastWin32Error()}.";
-                return false;
-            }
-
-            var lastError = Marshal.GetLastWin32Error();
-            var previousState = Marshal.PtrToStructure<NativeMethods.TOKEN_PRIVILEGES>(buffer);
-            var lease = new PrivilegeLease(token, previousState);
-            token = 0; // The lease now owns the token, including failure restoration.
-            if (lastError != 0)
-            {
-                error = $"La limpieza necesita permisos de administrador. Win32: {lastError}." + lease.RestoreAndClose();
-                return false;
-            }
-            privilege = lease;
-            return true;
-        }
-        finally
-        {
-            if (buffer != 0) Marshal.FreeHGlobal(buffer);
-            if (token != 0) NativeMethods.CloseHandle(token);
-        }
-    }
-
-    private sealed class PrivilegeLease(nint token, NativeMethods.TOKEN_PRIVILEGES previousState)
-    {
-        private nint _token = token;
-        private NativeMethods.TOKEN_PRIVILEGES _previousState = previousState;
-
-        public string? RestoreAndClose()
-        {
-            if (_token == 0) return null;
-            try
-            {
-                if (_previousState.PrivilegeCount == 0) return null;
-                var success = NativeMethods.AdjustTokenPrivileges(_token, false, ref _previousState, 0, 0, 0);
-                var error = Marshal.GetLastWin32Error();
-                return success && error == 0 ? null : $" No se pudo restaurar el privilegio previo (Win32: {error}).";
-            }
-            finally
-            {
-                NativeMethods.CloseHandle(_token);
-                _token = 0;
-            }
-        }
     }
 
     public void Dispose()

@@ -4,6 +4,10 @@ VisualStudioVersion = 17.0.31903.59
 MinimumVisualStudioVersion = 10.0.40219.1
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Veltrixa", "Veltrixa.csproj", "{2AB3E462-7FA9-48A7-8FFB-AC1C8B0E4C25}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Veltrixa.Tests", "Tests\Veltrixa.Tests.csproj", "{6C2EDC18-6A7D-4E1D-88A8-7A10FDCD26DB}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Veltrixa.StandbyService", "service\Veltrixa.StandbyService.csproj", "{B795B653-1139-4BA4-84B6-8BF081C40E5D}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|x64 = Debug|x64
@@ -14,5 +18,13 @@ Global
 		{2AB3E462-7FA9-48A7-8FFB-AC1C8B0E4C25}.Debug|x64.Build.0 = Debug|x64
 		{2AB3E462-7FA9-48A7-8FFB-AC1C8B0E4C25}.Release|x64.ActiveCfg = Release|x64
 		{2AB3E462-7FA9-48A7-8FFB-AC1C8B0E4C25}.Release|x64.Build.0 = Release|x64
+		{6C2EDC18-6A7D-4E1D-88A8-7A10FDCD26DB}.Debug|x64.ActiveCfg = Debug|x64
+		{6C2EDC18-6A7D-4E1D-88A8-7A10FDCD26DB}.Debug|x64.Build.0 = Debug|x64
+		{6C2EDC18-6A7D-4E1D-88A8-7A10FDCD26DB}.Release|x64.ActiveCfg = Release|x64
+		{6C2EDC18-6A7D-4E1D-88A8-7A10FDCD26DB}.Release|x64.Build.0 = Release|x64
+		{B795B653-1139-4BA4-84B6-8BF081C40E5D}.Debug|x64.ActiveCfg = Debug|x64
+		{B795B653-1139-4BA4-84B6-8BF081C40E5D}.Debug|x64.Build.0 = Debug|x64
+		{B795B653-1139-4BA4-84B6-8BF081C40E5D}.Release|x64.ActiveCfg = Release|x64
+		{B795B653-1139-4BA4-84B6-8BF081C40E5D}.Release|x64.Build.0 = Release|x64
 	EndGlobalSection
 EndGlobal

@@ -16,9 +16,12 @@ Set-StrictMode -Version Latest
 
 $ProjectDir = [IO.Path]::GetFullPath($PSScriptRoot)
 $ProjectFile = Join-Path $ProjectDir 'Veltrixa.csproj'
+$ServiceProjectFile = Join-Path $ProjectDir 'service\Veltrixa.StandbyService.csproj'
+$ServiceManagerScript = Join-Path $ProjectDir 'service\Manage-StandbyService.ps1'
 $DistDir = Join-Path $ProjectDir 'dist'
 $RunId = Get-Date -Format 'yyyyMMdd-HHmmss-fff'
 $PublishDir = Join-Path $ProjectDir "artifacts\publish\Veltrixa-$RunId"
+$ServicePublishDir = Join-Path $PublishDir 'service'
 
 function Find-ISCC {
     $command = Get-Command 'ISCC.exe' -ErrorAction SilentlyContinue
@@ -54,6 +57,10 @@ if (-not (Get-Command 'dotnet' -ErrorAction SilentlyContinue)) {
     throw 'No se encontro dotnet. Instala el SDK de .NET 9 para compilar Veltrixa.'
 }
 
+if (-not (Get-Command 'cargo' -ErrorAction SilentlyContinue)) {
+    throw 'No se encontro Rust/Cargo. Instala Rust para compilar el componente nativo Veltrixa.Native.'
+}
+
 [xml]$ProjectXml = Get-Content -LiteralPath $ProjectFile -Raw
 $AppVersion = [string]$ProjectXml.Project.PropertyGroup.Version
 if ($AppVersion -notmatch '^\d+\.\d+\.\d+(\.\d+)?$') {
@@ -62,6 +69,12 @@ if ($AppVersion -notmatch '^\d+\.\d+\.\d+(\.\d+)?$') {
 
 New-Item -ItemType Directory -Path $PublishDir -Force | Out-Null
 New-Item -ItemType Directory -Path $DistDir -Force | Out-Null
+
+Write-Host 'Veltrixa: compilando componente nativo Rust...' -ForegroundColor Cyan
+& cargo build --release --manifest-path (Join-Path $ProjectDir 'native\Cargo.toml') --target x86_64-pc-windows-msvc
+if ($LASTEXITCODE -ne 0) {
+    throw "cargo build fallo con codigo $LASTEXITCODE."
+}
 
 Write-Host 'Veltrixa: publicando Release autocontenido para Windows x64...' -ForegroundColor Cyan
 $dotnetArgs = @(
@@ -78,9 +91,30 @@ if ($LASTEXITCODE -ne 0) {
     throw "dotnet publish fallo con codigo $LASTEXITCODE. No se generaron paquetes."
 }
 
+Write-Host 'Veltrixa: publicando el servicio privilegiado Standby...' -ForegroundColor Cyan
+$serviceDotnetArgs = @(
+    'publish', $ServiceProjectFile,
+    '-c', 'Release',
+    '-r', 'win-x64',
+    '--self-contained', 'true',
+    '-p:Platform=x64',
+    '-p:PublishSingleFile=false',
+    '--output', $ServicePublishDir
+)
+& dotnet @serviceDotnetArgs
+if ($LASTEXITCODE -ne 0) {
+    throw "dotnet publish del servicio fallo con codigo $LASTEXITCODE. No se generaron paquetes."
+}
+Copy-Item -LiteralPath $ServiceManagerScript -Destination (Join-Path $ServicePublishDir 'Manage-StandbyService.ps1') -Force
+
 foreach ($requiredFile in @('Veltrixa.exe', 'Veltrixa.dll', 'Veltrixa.pri', 'resources.pri')) {
     if (-not (Test-Path -LiteralPath (Join-Path $PublishDir $requiredFile) -PathType Leaf)) {
         throw "La publicacion esta incompleta: falta $requiredFile en $PublishDir."
+    }
+}
+foreach ($requiredFile in @('Veltrixa.StandbyService.exe', 'veltrixa-native.exe', 'Manage-StandbyService.ps1')) {
+    if (-not (Test-Path -LiteralPath (Join-Path $ServicePublishDir $requiredFile) -PathType Leaf)) {
+        throw "La publicacion del servicio esta incompleta: falta $requiredFile en $ServicePublishDir."
     }
 }
 

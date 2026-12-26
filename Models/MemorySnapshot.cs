@@ -16,4 +16,14 @@ public sealed record MemorySnapshot(
     public double AvailableGb => AvailableBytes / 1024d / 1024d / 1024d;
     public double? StandbyGb => StandbyBytes / 1024d / 1024d / 1024d;
     public double? StandbyPercent => TotalBytes == 0 ? null : StandbyBytes * 100d / TotalBytes;
+    public string? StandbyDisplay => StandbyBytes is { } bytes ? FormatStandby(bytes) : null;
+
+    private static string FormatStandby(ulong bytes)
+    {
+        const ulong megabyte = 1024UL * 1024;
+        const ulong gigabyte = megabyte * 1024;
+        return bytes < gigabyte
+            ? $"{bytes / (double)megabyte:F0} MB"
+            : $"{bytes / (double)gigabyte:F1} GB";
+    }
 }
