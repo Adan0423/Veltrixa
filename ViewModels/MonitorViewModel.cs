@@ -1,5 +1,7 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using Microsoft.UI.Dispatching;
+using Microsoft.UI.Xaml;
+using CommunityToolkit.Mvvm.Input;
 using Veltrixa.Models;
 using Veltrixa.Services;
 using System.Collections.ObjectModel;
@@ -13,9 +15,23 @@ public class MonitorViewModel : ObservableObject, IDisposable
     private readonly MonitoringCoordinator _monitor;
     private readonly DispatcherQueue _dispatcher;
     private IReadOnlyList<ProcessMemoryItem> _processes = [];
+    private string _updateNotice = "";
+    public string UpdateNotice { get => _updateNotice; set => SetProperty(ref _updateNotice, value); }
     private string _filter = "";
-    private bool _disposed, _memoryAvailable;
-    private Task? _cleanTask;
+    private bool _disposed, _stopping;
+    public AsyncRelayCommand CleanCommand { get; }
+    private ElementTheme _theme = AppSettingsService.Current.Values.Theme switch
+    {
+        "Light" => ElementTheme.Light,
+        "Dark" => ElementTheme.Dark,
+        _ => ElementTheme.Default
+    };
+    public ElementTheme Theme { get => _theme; set => SetProperty(ref _theme, value); }
+    public string UsageLabel => $"{UsedPercent:F0}% en uso";
+    public string WidgetMessage => HasStatus ? StatusMessage : MemorySummary;
+    public string CleanHint => HasStatus ? StatusMessage : "Liberar caché Standby";
+    private string _cleanLabel = "En caché";
+    public string CleanLabel { get => _cleanLabel; private set => SetProperty(ref _cleanLabel, value); }
 
     public ObservableCollection<ProcessMemoryItem> TopProcesses { get; } = new();
     private string _installedRam = "—";
@@ -51,7 +67,6 @@ public class MonitorViewModel : ObservableObject, IDisposable
     private string _lastClean = "Sin limpiezas en esta sesión";
     private string _released = "—";
     private bool _isCleaning;
-    private bool _canClean;
     private bool _isRefreshingProcesses = true;
     private bool _hasProcesses;
     private bool _isProcessListEmpty = true;
@@ -67,7 +82,26 @@ public class MonitorViewModel : ObservableObject, IDisposable
     public double StandbyProgress { get => _standbyProgress; set => SetProperty(ref _standbyProgress, value); }
     public double UsedPercent { get => _usedPercent; set => SetProperty(ref _usedPercent, value); }
     public double AvailablePercent { get => _availablePercent; set => SetProperty(ref _availablePercent, value); }
-    public string MemorySummary { get => _memorySummary; set => SetProperty(ref _memorySummary, value); }
+    public string MemorySummary
+    {
+        get => _memorySummary;
+        set { if (SetProperty(ref _memorySummary, value)) OnPropertyChanged(nameof(WidgetMessage)); }
+    }
+    public bool HasCpuFan => CpuFan is not ("" or "—" or "Sin datos");
+    public bool HasGpuFan => GpuFan is not ("" or "—" or "Sin datos");
+    public bool HasGpuHotspot => GpuHotspot is not ("" or "—" or "Sin datos");
+    public bool HasGpuVram => GpuVram is not ("" or "—" or "Sin datos");
+    public string GpuShared { get; private set; } = "";
+    public bool HasGpuShared => GpuShared is not ("" or "—" or "Sin datos");
+    public string CpuClock { get; private set; } = "";
+    public bool HasCpuClock => CpuClock is not ("" or "—" or "Sin datos");
+    public string GpuClock { get; private set; } = "";
+    public bool HasGpuClock => GpuClock is not ("" or "—" or "Sin datos");
+    public string Battery { get; private set; } = "";
+    public bool HasBattery => Battery is not ("" or "—" or "Sin datos");
+    public string OtherFans { get; private set; } = "";
+    public bool HasOtherFans => OtherFans is not ("" or "—" or "Sin datos");
+
     public string CpuTemperature { get => _cpuTemperature; set => SetProperty(ref _cpuTemperature, value); }
     public string GpuTemperature { get => _gpuTemperature; set => SetProperty(ref _gpuTemperature, value); }
     public bool HasCpuTemperature { get => _hasCpuTemperature; set => SetProperty(ref _hasCpuTemperature, value); }
@@ -85,12 +119,20 @@ public class MonitorViewModel : ObservableObject, IDisposable
     public string SensorStatus { get => _sensorStatus; set => SetProperty(ref _sensorStatus, value); }
     public string LastUpdated { get => _lastUpdated; set => SetProperty(ref _lastUpdated, value); }
     public string MonitoringStatus { get => _monitoringStatus; set => SetProperty(ref _monitoringStatus, value); }
-    public string StatusMessage { get => _statusMessage; set => SetProperty(ref _statusMessage, value); }
+    public string StatusMessage
+    {
+        get => _statusMessage;
+        set
+        {
+            if (!SetProperty(ref _statusMessage, value)) return;
+            OnPropertyChanged(nameof(WidgetMessage));
+            OnPropertyChanged(nameof(CleanHint));
+        }
+    }
     public bool HasStatus { get => _hasStatus; set => SetProperty(ref _hasStatus, value); }
     public string LastClean { get => _lastClean; set => SetProperty(ref _lastClean, value); }
     public string Released { get => _released; set => SetProperty(ref _released, value); }
     public bool IsCleaning { get => _isCleaning; set => SetProperty(ref _isCleaning, value); }
-    public bool CanClean { get => _canClean; set => SetProperty(ref _canClean, value); }
     public bool IsRefreshingProcesses { get => _isRefreshingProcesses; set => SetProperty(ref _isRefreshingProcesses, value); }
     public bool HasProcesses { get => _hasProcesses; set => SetProperty(ref _hasProcesses, value); }
     public bool IsProcessListEmpty { get => _isProcessListEmpty; set => SetProperty(ref _isProcessListEmpty, value); }
@@ -98,6 +140,7 @@ public class MonitorViewModel : ObservableObject, IDisposable
 
     public MonitorViewModel(MemoryService memory, MonitoringCoordinator monitor, DispatcherQueue dispatcher)
     {
+        CleanCommand = new AsyncRelayCommand(CleanCoreAsync, () => !_stopping && !_disposed);
         _memory = memory;
         _monitor = monitor;
         _dispatcher = dispatcher;
@@ -125,12 +168,13 @@ public class MonitorViewModel : ObservableObject, IDisposable
         StandbyPercentShort = value.StandbyPercent.HasValue ? $"{value.StandbyPercent:F0}%" : "";
         StandbyProgress = Math.Clamp(value.StandbyPercent ?? 0, 0, 100);
         UsedPercent = value.TotalBytes == 0 ? 0 : value.UsedBytes * 100d / value.TotalBytes;
+        OnPropertyChanged(nameof(UsageLabel));
         AvailablePercent = value.TotalBytes == 0 ? 0 : value.AvailableBytes * 100d / value.TotalBytes;
         MemorySummary = $"{UsedPercent:F0}% en uso · {value.AvailableGb:F1} GB disponibles";
-        _memoryAvailable = value.StandbyBytes.HasValue;
-        CanClean = _memoryAvailable && !IsCleaning;
         LastUpdated = $"Actualizado a las {value.Timestamp:HH:mm:ss}";
-        MonitoringStatus = value.Error ?? "Monitoreo activo · RAM 2 s / sensores 3 s";
+        var intervals = _monitor.Intervals;
+        MonitoringStatus = value.Error ??
+            $"Monitoreo activo · RAM {intervals.Memory.TotalSeconds:g} s / sensores {intervals.Hardware.TotalSeconds:g} s";
     });
 
     private void OnHardware(HardwareSnapshot value) => Dispatch(() =>
@@ -146,10 +190,28 @@ public class MonitorViewModel : ObservableObject, IDisposable
         GpuFan = value.GpuFanRpm.HasValue ? $"{value.GpuFanRpm:F0} RPM" : "—";
         CpuName = value.CpuName;
         GpuName = value.GpuName;
-        GpuVram = value.GpuMemoryUsedMb.HasValue && value.GpuMemoryTotalMb.HasValue
-            ? $"{value.GpuMemoryUsedMb / 1024:F1} / {value.GpuMemoryTotalMb / 1024:F1} GB"
-            : value.GpuMemoryUsedMb.HasValue ? $"{value.GpuMemoryUsedMb:F0} MB usadas" : "—";
-        SensorStatus = value.Error ?? "Sensores activos · — indica un sensor no disponible en este equipo";
+        GpuVram = FormatMemory(value.GpuMemoryUsedMb, value.GpuMemoryTotalMb);
+        GpuShared = FormatMemory(value.GpuSharedUsedMb, value.GpuSharedTotalMb);
+        CpuClock = value.CpuClockMhz is double cpu ? $"{cpu:F0} MHz" : "";
+        GpuClock = value.GpuClockMhz is double gpu ? $"{gpu:F0} MHz" : "";
+        Battery = value.Battery ?? "";
+        OtherFans = value.OtherFans ?? "";
+        OnPropertyChanged(nameof(GpuShared));
+        OnPropertyChanged(nameof(CpuClock));
+        OnPropertyChanged(nameof(GpuClock));
+        OnPropertyChanged(nameof(Battery));
+        OnPropertyChanged(nameof(OtherFans));
+        OnPropertyChanged(nameof(HasCpuFan));
+        OnPropertyChanged(nameof(HasGpuFan));
+        OnPropertyChanged(nameof(HasGpuHotspot));
+        OnPropertyChanged(nameof(HasGpuVram));
+        OnPropertyChanged(nameof(HasGpuShared));
+        OnPropertyChanged(nameof(HasCpuClock));
+        OnPropertyChanged(nameof(HasGpuClock));
+        OnPropertyChanged(nameof(HasBattery));
+        OnPropertyChanged(nameof(HasOtherFans));
+        SensorStatus = value.Error ?? "";
+        OnPropertyChanged(nameof(HasSensorNotice));
     });
 
     private void OnProcesses(IReadOnlyList<ProcessMemoryItem> values) => Dispatch(() =>
@@ -166,8 +228,6 @@ public class MonitorViewModel : ObservableObject, IDisposable
         switch (source)
         {
             case "Memoria":
-                _memoryAvailable = false;
-                CanClean = false;
                 HasStandby = false;
                 Standby = "—";
                 StandbyProgress = 0;
@@ -175,7 +235,10 @@ public class MonitorViewModel : ObservableObject, IDisposable
                 StandbyPercentShort = "";
                 MonitoringStatus = "Memoria no disponible: " + error;
                 break;
-            case "Sensores": SensorStatus = "Sensores no disponibles: " + error; break;
+            case "Sensores":
+                SensorStatus = "Sensores no disponibles: " + error;
+                OnPropertyChanged(nameof(HasSensorNotice));
+                break;
             case "Almacenamiento": StorageInfo = "Unidad no disponible"; break;
             case "Procesos":
                 IsRefreshingProcesses = false;
@@ -196,9 +259,7 @@ public class MonitorViewModel : ObservableObject, IDisposable
 
     private void ApplyFilter()
     {
-        var desired = _processes.Where(p => _filter.Length == 0 ||
-            p.Name.Contains(_filter, StringComparison.OrdinalIgnoreCase) ||
-            p.Pid.ToString().Contains(_filter, StringComparison.Ordinal)).ToArray();
+        var desired = ProcessMemoryService.SelectRows(_processes, _filter);
         ProcessListUpdater.Update(TopProcesses, desired);
         HasProcesses = desired.Length > 0;
         IsProcessListEmpty = !HasProcesses;
@@ -206,40 +267,52 @@ public class MonitorViewModel : ObservableObject, IDisposable
             _filter.Length > 0 ? "No hay procesos que coincidan con la búsqueda." : "No hay procesos accesibles en esta lectura.";
     }
 
-    public Task CleanAsync()
-    {
-        if (IsCleaning) return _cleanTask ?? Task.CompletedTask;
-        if (!CanClean) return Task.CompletedTask;
-        _cleanTask = CleanCoreAsync();
-        return _cleanTask;
-    }
-
     private async Task CleanCoreAsync()
     {
+        if (_stopping || _disposed || IsCleaning) return;
         IsCleaning = true;
-        CanClean = false;
+        CleanLabel = "Limpiando";
         HasStatus = true;
-        StatusMessage = "Liberando caché standby…";
+        StatusMessage = "Liberando caché Standby…";
         try
         {
             var result = await Task.Run(_memory.PurgeStandby);
-            StatusMessage = result.Message;
-            if (result.Success)
-            {
-                Released = result.ReleasedGb.HasValue ? $"{result.ReleasedGb:F2} GB" : "Sin medición fiable";
-                LastClean = DateTime.Now.ToString("HH:mm:ss");
-            }
-            _monitor.RefreshMemory();
+            ShowCleanResult(result, DateTime.Now);
         }
-        catch (Exception ex) { StatusMessage = "No se pudo limpiar: " + ex.Message; }
+        catch (Exception ex)
+        {
+            LoggingService.Write("Standby", ex);
+            CleanLabel = "Error";
+            StatusMessage = "No se pudo limpiar: " + ex.Message;
+        }
         finally
         {
             IsCleaning = false;
-            CanClean = _memoryAvailable;
+            _monitor.RefreshMemory();
         }
     }
 
-    public Task WaitForCleanAsync() => _cleanTask ?? Task.CompletedTask;
+    internal void ShowCleanResult(CleanResult result, DateTime completed)
+    {
+        HasStatus = true;
+        StatusMessage = result.Message;
+        CleanLabel = result.Success ? "Caché ✓" : "Error";
+        Released = result.ReleasedGb.HasValue ? $"{result.ReleasedGb:F2} GB" : "—";
+        if (result.Success) LastClean = $"Última limpieza a las {completed:HH:mm:ss}";
+        else LoggingService.Write("Standby", result.Message);
+    }
+
+    public Task StopAsync()
+    {
+        _stopping = true;
+        CleanCommand.NotifyCanExecuteChanged();
+        return CleanCommand.ExecutionTask ?? Task.CompletedTask;
+    }
+
+    private static string FormatMemory(double? used, double? total) =>
+        used is null ? "—" : total is null ? $"{used:F0} MB" : $"{used:F0} / {total:F0} MB";
+
+    public bool HasSensorNotice => SensorStatus.Length > 0;
     private static string Temperature(double? value) => value.HasValue ? $"{value:F0} °C" : "Sin datos";
     private static string Percent(double? value) => value.HasValue ? $"{value:F0}%" : "Sin datos";
 

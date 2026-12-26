@@ -1,95 +1,98 @@
 using Microsoft.UI.Xaml;
 using Veltrixa.Services;
 using Veltrixa.Views;
-using System.Reflection;
+using Veltrixa.ViewModels;
+using Microsoft.UI.Dispatching;
 using System.Threading;
 
 namespace Veltrixa;
 
 public partial class App : Application
 {
-    public MemoryService MemoryService { get; } = new();
+    public MemoryService MemoryService => CompactStartup.Memory;
     public HardwareMonitorService HardwareMonitorService { get; } = new();
     public ProcessMemoryService ProcessMemoryService { get; } = new();
     public MonitoringCoordinator Monitor { get; }
 
     private WidgetWindow? _widget;
     private DashboardWindow? _dashboard;
-    private readonly Mutex _singleInstance;
-    private Task? _shutdownTask;
-    private bool _ownsSingleInstance;
+    private MonitorViewModel _session = null!;
+    private bool _closing, _allowClose;
+    private bool _updateChecked;
 
     public App()
     {
         InitializeComponent();
-        _singleInstance = new Mutex(initiallyOwned: false, "Local\\Veltrixa.SingleInstance");
-        _ownsSingleInstance = _singleInstance.WaitOne(TimeSpan.FromMilliseconds(100));
         Monitor = new MonitoringCoordinator(
             MemoryService.ReadSnapshot,
             HardwareMonitorService.ReadSnapshot,
-            () => ProcessMemoryService.GetTopProcesses(),
-            StorageService.ReadSummary);
+            ProcessMemoryService.ReadProcesses,
+            StorageService.ReadSummary,
+            MonitoringIntervals.ForProfile(AppSettingsService.Current.Values.PowerSaving));
         UnhandledException += (sender, e) =>
         {
-            e.Handled = true;
             LoggingService.Write("UnhandledException", e.Exception);
         };
     }
 
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
-        if (!_ownsSingleInstance)
+        _session = new MonitorViewModel(MemoryService, Monitor, DispatcherQueue.GetForCurrentThread());
+        _widget = new WidgetWindow(Monitor, _session, ShowDashboard);
+        _widget.AppWindow.Closing += (_, e) =>
         {
-            Exit();
-            return;
-        }
-
+            if (_allowClose) return;
+            e.Cancel = true;
+            _widget.DispatcherQueue.TryEnqueue(RequestShutdown);
+        };
+        if (CompactStartup.LastResult is { } result)
+            _session.ShowCleanResult(result, CompactStartup.CompletedAt);
         Monitor.Start();
-        _widget = new WidgetWindow(Monitor, ShowDashboard);
         _widget.Activate();
-        _ = CheckForUpdatesAsync();
+        if (CompactStartup.Destination == 1) _widget.Expand();
+        if (CompactStartup.Destination is >= 2 and <= 4)
+            ShowDashboard((DashboardSection)(CompactStartup.Destination - 2));
+    }
+
+    private async Task CheckForUpdatesAsync()
+    {
+        var current = typeof(App).Assembly.GetName().Version ?? new Version(1, 0);
+        var result = await new UpdateService().CheckAsync(current);
+        if (!_closing && result.Available)
+            _session.UpdateNotice = $"Versión {result.Version} disponible en GitHub";
     }
 
     private void ShowDashboard(DashboardSection section)
     {
+        if (_closing) return;
         if (_dashboard is null)
         {
-            _dashboard = new DashboardWindow(Monitor);
+            _dashboard = new DashboardWindow(Monitor, _session);
             _dashboard.Closed += (_, _) => _dashboard = null;
         }
 
         _dashboard.ShowSection(section);
         _dashboard.Activate();
+        if (!_updateChecked)
+        {
+            _updateChecked = true;
+            _ = CheckForUpdatesAsync();
+        }
     }
 
-    private async Task CheckForUpdatesAsync()
+    public async void RequestShutdown()
     {
-        var version = Assembly.GetExecutingAssembly().GetName().Version ?? new Version(1, 0, 0);
-        var result = await new UpdateService().CheckAsync(version);
-        if (result.Available)
-            LoggingService.Write("Update",
-                $"Nueva version disponible: {result.Version}. {result.Url}");
-    }
-
-    public Task ShutdownAsync()
-    {
-        _shutdownTask ??= ShutdownCoreAsync();
-        return _shutdownTask;
-    }
-
-    private async Task ShutdownCoreAsync()
-    {
-        _widget?.Close();
-        _dashboard?.Close();
+        if (_closing) return;
+        _closing = true;
+        await _session.StopAsync();
+        _session.Dispose();
         await Monitor.DisposeAsync();
         MemoryService.Dispose();
         HardwareMonitorService.Dispose();
         AppSettingsService.Current.Save();
-        if (_ownsSingleInstance)
-        {
-            _singleInstance.ReleaseMutex();
-            _ownsSingleInstance = false;
-        }
-        _singleInstance.Dispose();
+        _allowClose = true;
+        _dashboard?.Close();
+        _widget?.Close();
+        Exit();
     }
 }

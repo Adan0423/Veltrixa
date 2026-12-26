@@ -5,13 +5,9 @@ namespace Veltrixa.Services;
 
 public sealed class ProcessMemoryService
 {
-    public IReadOnlyList<ProcessMemoryItem> GetTopProcesses(int take = 30)
+    public IReadOnlyList<ProcessMemoryItem> ReadProcesses()
     {
-        if (take <= 0) return [];
-
-        // Responding is a comparatively expensive cross-process query. Keep the
-        // handles only for the candidates that will actually be shown and ask for
-        // that status after sorting by Working Set.
+        // Only query responsiveness for the leading rows.
         var candidates = new List<(Process Process, string Name, long WorkingSet, long PrivateMemory)>();
 
         foreach (var process in Process.GetProcesses())
@@ -33,18 +29,9 @@ public sealed class ProcessMemoryService
             process.Dispose();
         }
 
-        var top = candidates.OrderByDescending(p => p.WorkingSet).Take(take).ToArray();
-        var result = new List<ProcessMemoryItem>(top.Length);
-        var selected = top.Select(candidate => candidate.Process).ToHashSet();
-
-        foreach (var candidate in candidates)
+        var result = new List<ProcessMemoryItem>(candidates.Count);
+        foreach (var candidate in candidates.OrderByDescending(p => p.WorkingSet))
         {
-            if (!selected.Contains(candidate.Process))
-            {
-                candidate.Process.Dispose();
-                continue;
-            }
-
             try
             {
                 result.Add(new ProcessMemoryItem(
@@ -52,7 +39,7 @@ public sealed class ProcessMemoryService
                     candidate.Name,
                     candidate.WorkingSet,
                     candidate.PrivateMemory,
-                    candidate.Process.Responding ? "Activo" : "Sin responder"));
+                    result.Count >= 30 ? "—" : candidate.Process.Responding ? "Activo" : "Sin responder"));
             }
             catch
             {
@@ -64,6 +51,14 @@ public sealed class ProcessMemoryService
             }
         }
 
-        return result.OrderByDescending(p => p.WorkingSetBytes).ToArray();
+        return result;
+    }
+
+    public static ProcessMemoryItem[] SelectRows(IReadOnlyList<ProcessMemoryItem> processes, string filter)
+    {
+        filter = filter.Trim();
+        if (filter.Length == 0) return processes.Take(30).ToArray();
+        return processes.Where(p => p.Name.Contains(filter, StringComparison.OrdinalIgnoreCase) ||
+            p.Pid.ToString().Contains(filter, StringComparison.Ordinal)).ToArray();
     }
 }

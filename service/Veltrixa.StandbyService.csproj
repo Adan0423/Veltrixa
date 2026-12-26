@@ -6,12 +6,14 @@
     <PlatformTarget>x64</PlatformTarget>
     <RootNamespace>Veltrixa.StandbyService</RootNamespace>
     <AssemblyName>Veltrixa.StandbyService</AssemblyName>
+    <Version>1.2.0</Version>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <LangVersion>latest</LangVersion>
   </PropertyGroup>
 
   <ItemGroup>
+    <PackageReference Include="System.Management" Version="10.0.2" />
     <PackageReference Include="Microsoft.Extensions.Hosting.WindowsServices" Version="9.0.0" />
   </ItemGroup>
 
@@ -19,27 +21,5 @@
     <Compile Include="..\Contracts\StandbyPipeProtocol.cs" Link="Contracts\StandbyPipeProtocol.cs" />
   </ItemGroup>
 
-  <Target Name="BuildNativeHelper" BeforeTargets="PrepareForBuild"
-          Condition="$([MSBuild]::IsOSPlatform('Windows'))">
-    <Exec Command="cargo build --release --manifest-path &quot;$(MSBuildProjectDirectory)\..\native\Cargo.toml&quot; --target x86_64-pc-windows-msvc"
-          WorkingDirectory="$(MSBuildProjectDirectory)\.."
-          IgnoreExitCode="false" />
-  </Target>
-
-  <Target Name="CopyNativeHelperToPublish" AfterTargets="ComputeFilesToPublish">
-    <ItemGroup>
-      <ResolvedFileToPublish Include="$(MSBuildProjectDirectory)\..\native\target\x86_64-pc-windows-msvc\release\veltrixa-native.exe"
-                             RelativePath="veltrixa-native.exe"
-                             CopyToPublishDirectory="PreserveNewest"
-                             Condition="Exists('$(MSBuildProjectDirectory)\..\native\target\x86_64-pc-windows-msvc\release\veltrixa-native.exe')" />
-    </ItemGroup>
-  </Target>
-
-  <Target Name="CopyNativeHelperToOutput" AfterTargets="Build"
-          Condition="$([MSBuild]::IsOSPlatform('Windows'))">
-    <Copy SourceFiles="$(MSBuildProjectDirectory)\..\native\target\x86_64-pc-windows-msvc\release\veltrixa-native.exe"
-          DestinationFiles="$(TargetDir)veltrixa-native.exe"
-          SkipUnchangedFiles="true"
-          Condition="Exists('$(MSBuildProjectDirectory)\..\native\target\x86_64-pc-windows-msvc\release\veltrixa-native.exe')" />
-  </Target>
+  <Import Project="..\native\Veltrixa.Native.targets" />
 </Project>

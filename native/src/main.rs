@@ -65,18 +65,19 @@ fn utf16(value: &str) -> Vec<u16> {
     OsStr::new(value).encode_wide().chain(std::iter::once(0)).collect()
 }
 
-fn purge_standby() -> Result<(), String> {
+fn purge_standby() -> Result<(), i32> {
     unsafe {
         let mut token: Handle = ptr::null_mut();
         if OpenProcessToken(GetCurrentProcess(), TOKEN_ADJUST_PRIVILEGES | TOKEN_QUERY, &mut token) == 0 {
-            return Err(format!("No se pudo abrir el token del proceso. Win32 {}", GetLastError()));
+            return Err(GetLastError() as i32);
         }
 
         let privilege_name = utf16("SeProfileSingleProcessPrivilege");
         let mut luid = Luid { low_part: 0, high_part: 0 };
         if LookupPrivilegeValueW(ptr::null(), privilege_name.as_ptr(), &mut luid) == 0 {
+            let error = GetLastError();
             CloseHandle(token);
-            return Err(format!("No se encontro el privilegio requerido. Win32 {}", GetLastError()));
+            return Err(error as i32);
         }
 
         let state = TokenPrivileges {
@@ -86,10 +87,12 @@ fn purge_standby() -> Result<(), String> {
                 attributes: SE_PRIVILEGE_ENABLED,
             }],
         };
-        if AdjustTokenPrivileges(token, 0, &state, 0, ptr::null_mut(), ptr::null_mut()) == 0 {
-            let error = GetLastError();
+        let adjusted = AdjustTokenPrivileges(token, 0, &state, 0, ptr::null_mut(), ptr::null_mut());
+        // Windows can return TRUE with ERROR_NOT_ALL_ASSIGNED.
+        let error = GetLastError();
+        if adjusted == 0 || error != 0 {
             CloseHandle(token);
-            return Err(format!("No se pudo habilitar el privilegio. Win32 {error}"));
+            return Err(error as i32);
         }
 
         let mut command = MEMORY_PURGE_STANDBY_LIST;
@@ -101,7 +104,7 @@ fn purge_standby() -> Result<(), String> {
 
         CloseHandle(token);
         if status != 0 {
-            return Err(format!("NTSTATUS 0x{status:08X}"));
+            return Err(status);
         }
         Ok(())
     }
@@ -115,7 +118,7 @@ fn main() {
 
     match purge_standby() {
         Ok(_) => {}
-        Err(_) => std::process::exit(1),
+        Err(code) => std::process::exit(if code == 0 { 1 } else { code }),
     }
 }
 

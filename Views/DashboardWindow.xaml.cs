@@ -1,6 +1,7 @@
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Veltrixa.Services;
+using Veltrixa.Interop;
 using Veltrixa.ViewModels;
 using Windows.Graphics;
 
@@ -11,21 +12,29 @@ public sealed partial class DashboardWindow : Window
     private readonly MonitoringCoordinator _monitor;
     public MonitorViewModel ViewModel { get; }
 
-    public DashboardWindow(MonitoringCoordinator monitor)
+    public DashboardWindow(MonitoringCoordinator monitor, MonitorViewModel session)
     {
         _monitor = monitor;
-        ViewModel = new MonitorViewModel(((App)Application.Current).MemoryService, monitor, Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread());
+        ViewModel = session;
         InitializeComponent();
         ConfigureWindow();
+        MonitoringProfile.SelectedIndex = AppSettingsService.Current.Values.PowerSaving ? 1 : 0;
+        MonitoringProfile.SelectionChanged += (_, _) =>
+        {
+            var powerSaving = MonitoringProfile.SelectedIndex == 1;
+            _monitor.SetIntervals(MonitoringIntervals.ForProfile(powerSaving));
+            AppSettingsService.Current.Values.PowerSaving = powerSaving;
+            AppSettingsService.Current.Save();
+        };
         ThemeSelector.SelectedIndex = AppSettingsService.Current.Values.Theme switch
         {
             "Light" => 1,
             "Dark" => 2,
             _ => 0
         };
-        MainTabs.SelectionChanged += (_, _) => _monitor.SetDashboardState(true, MainTabs.SelectedIndex == 2);
+        ViewModel.FilterProcesses(ProcessSearch.Text);
         _monitor.SetDashboardState(true, false);
-        Closed += (_, _) => { _monitor.SetDashboardState(false, false); ViewModel.Dispose(); };
+        Closed += (_, _) => { _monitor.SetDashboardState(false, false); };
     }
 
     public void ShowSection(DashboardSection section)
@@ -64,9 +73,17 @@ public sealed partial class DashboardWindow : Window
             }
         };
         var settings = AppSettingsService.Current.Values;
+        var scale = NativeMethods.WindowScale(hwnd);
+        var area = DisplayArea.GetFromWindowId(windowId, DisplayAreaFallback.Primary).WorkArea;
+        // Start compact once, then respect the user's subsequent size changes.
+        var useDefault = !settings.CompactLayoutInitialized || settings.DashboardWidth <= 0 || settings.DashboardHeight <= 0 ||
+                         (settings.DashboardWidth == 1080 && settings.DashboardHeight == 720);
+        var width = useDefault ? (int)Math.Round(724 * scale) : settings.DashboardWidth;
+        var height = useDefault ? (int)Math.Round(422 * scale) : settings.DashboardHeight;
+        settings.CompactLayoutInitialized = true;
         appWindow.Resize(new SizeInt32(
-            Math.Max(800, settings.DashboardWidth),
-            Math.Max(600, settings.DashboardHeight)));
+            Math.Min(area.Width, Math.Max((int)(480 * scale), width)),
+            Math.Min(area.Height, Math.Max((int)(340 * scale), height))));
         appWindow.Title = "Veltrixa";
         try
         {
@@ -81,8 +98,6 @@ public sealed partial class DashboardWindow : Window
             // Ignorar errores al cargar el icono
         }
     }
-
-    private async void Clean_Click(object sender, RoutedEventArgs e) => await ViewModel.CleanAsync();
 
     private void ProcessSearch_TextChanged(object sender, Microsoft.UI.Xaml.Controls.TextChangedEventArgs e) =>
         ViewModel.FilterProcesses(((Microsoft.UI.Xaml.Controls.TextBox)sender).Text);
@@ -99,7 +114,7 @@ public sealed partial class DashboardWindow : Window
             "Dark" => ElementTheme.Dark,
             _ => ElementTheme.Default
         };
-        RootGrid.RequestedTheme = theme;
+        ViewModel.Theme = theme;
         AppSettingsService.Current.Values.Theme = item.Tag?.ToString() switch
         {
             "Light" => "Light",

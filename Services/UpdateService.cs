@@ -5,7 +5,9 @@ namespace Veltrixa.Services;
 
 public sealed class UpdateService
 {
-    private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(10) };
+    private static readonly HttpClient Http = new(new HttpClientHandler { AllowAutoRedirect = false }) { Timeout = TimeSpan.FromSeconds(10) };
+
+    static UpdateService() => Http.DefaultRequestHeaders.UserAgent.ParseAdd("Veltrixa-Updater");
 
     public sealed class GitHubRelease
     {
@@ -22,7 +24,6 @@ public sealed class UpdateService
     {
         try
         {
-            Http.DefaultRequestHeaders.UserAgent.ParseAdd("Veltrixa-Updater");
             var release = await Http.GetFromJsonAsync<GitHubRelease>(
                 "https://api.github.com/repos/Adan0423/Veltrixa/releases/latest",
                 cancellationToken);

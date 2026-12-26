@@ -10,12 +10,23 @@ public sealed class MonitoringCoordinator : IAsyncDisposable
     private readonly Func<HardwareSnapshot> _readHardware;
     private readonly Func<IReadOnlyList<ProcessMemoryItem>> _readProcesses;
     private readonly Func<string> _readStorage;
-    private readonly MonitoringIntervals _intervals;
+    private MonitoringIntervals _intervals;
+    public MonitoringIntervals Intervals { get { lock (_sync) return _intervals; } }
+
+    public void SetIntervals(MonitoringIntervals intervals)
+    {
+        lock (_sync)
+        {
+            if (_disposed || _intervals == intervals) return;
+            _intervals = intervals;
+        }
+        for (var lane = 0; lane < _signals.Length; lane++) Signal(lane);
+    }
     private readonly CancellationTokenSource _stop = new();
     private readonly SemaphoreSlim[] _signals = Enumerable.Range(0, 4).Select(_ => new SemaphoreSlim(0, 1)).ToArray();
     private readonly object _sync = new();
     private Task[] _workers = [];
-    private bool _widgetVisible, _dashboardVisible, _processesVisible, _started, _disposed;
+    private bool _widgetVisible, _expanded, _dashboardVisible, _processesVisible, _started, _disposed;
 
     public event Action<MemorySnapshot>? MemoryUpdated;
     public event Action<HardwareSnapshot>? HardwareUpdated;
@@ -52,15 +63,18 @@ public sealed class MonitoringCoordinator : IAsyncDisposable
         }
     }
 
-    public void SetWidgetVisible(bool visible)
+    public void SetWidgetVisible(bool visible, bool expanded = false)
     {
-        bool wake;
+        bool wake, wakeSensors;
         lock (_sync)
         {
             wake = visible && !_widgetVisible && !_dashboardVisible;
+            wakeSensors = visible && expanded && !(_widgetVisible && _expanded) && !_dashboardVisible;
             _widgetVisible = visible;
+            _expanded = expanded;
         }
-        if (wake) { Signal(0); Signal(1); }
+        if (wake) Signal(0);
+        if (wakeSensors) Signal(1);
     }
 
     public void SetDashboardState(bool visible, bool showProcesses)
@@ -74,7 +88,8 @@ public sealed class MonitoringCoordinator : IAsyncDisposable
             _dashboardVisible = visible;
             _processesVisible = showProcesses;
         }
-        if (wakeFast) { Signal(0); Signal(1); }
+        if (wakeFast) Signal(0);
+        if (wakeStorage) Signal(1);
         if (wakeProcesses) Signal(2);
         if (wakeStorage) Signal(3);
     }
@@ -89,7 +104,7 @@ public sealed class MonitoringCoordinator : IAsyncDisposable
             return lane switch
             {
                 0 => visible ? _intervals.Memory : _intervals.Background,
-                1 => visible ? _intervals.Hardware : _intervals.Background,
+                1 => _dashboardVisible || (_widgetVisible && _expanded) ? _intervals.Hardware : null,
                 2 => _dashboardVisible && _processesVisible ? _intervals.Processes : null,
                 3 => _dashboardVisible ? _intervals.Storage : null,
                 _ => null
@@ -158,6 +173,17 @@ public sealed class MonitoringCoordinator : IAsyncDisposable
 
 public sealed record MonitoringIntervals
 {
+    public static MonitoringIntervals ForProfile(bool powerSaving) => powerSaving
+        ? new()
+        {
+            Memory = TimeSpan.FromSeconds(5),
+            Hardware = TimeSpan.FromSeconds(10),
+            Processes = TimeSpan.FromSeconds(15),
+            Storage = TimeSpan.FromSeconds(120),
+            Background = TimeSpan.FromSeconds(60)
+        }
+        : new();
+
     public TimeSpan Memory { get; init; } = TimeSpan.FromSeconds(2);
     public TimeSpan Hardware { get; init; } = TimeSpan.FromSeconds(3);
     public TimeSpan Processes { get; init; } = TimeSpan.FromSeconds(5);

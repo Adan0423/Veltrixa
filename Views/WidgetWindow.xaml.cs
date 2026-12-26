@@ -16,13 +16,14 @@ public sealed partial class WidgetWindow : Window
     private readonly Action<DashboardSection> _showDashboard;
     private readonly MonitoringCoordinator _monitor;
     private AppWindow? _appWindow;
-    private bool _isExpanded;
+    private bool _isExpanded, _sizing;
+    private int _compactX, _compactY, _compactWidth;
     public MonitorViewModel ViewModel { get; }
 
-    public WidgetWindow(MonitoringCoordinator monitor, Action<DashboardSection> showDashboard)
+    public WidgetWindow(MonitoringCoordinator monitor, MonitorViewModel session, Action<DashboardSection> showDashboard)
     {
         _monitor = monitor;
-        ViewModel = new MonitorViewModel(((App)Application.Current).MemoryService, monitor, Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread());
+        ViewModel = session;
         InitializeComponent();
         _showDashboard = showDashboard;
 
@@ -30,7 +31,7 @@ public sealed partial class WidgetWindow : Window
 
         ConfigureWindow();
         _monitor.SetWidgetVisible(true);
-        Closed += (_, _) => { _monitor.SetWidgetVisible(false); ViewModel.Dispose(); };
+        Closed += (_, _) => { _monitor.SetWidgetVisible(false); };
     }
 
     private void ConfigureWindow()
@@ -39,15 +40,19 @@ public sealed partial class WidgetWindow : Window
         var windowId = Microsoft.UI.Win32Interop.GetWindowIdFromWindow(hwnd);
         var appWindow = AppWindow.GetFromWindowId(windowId);
         _appWindow = appWindow;
+        _sizing = true;
         appWindow.Changed += (_, _) =>
         {
             var visible = appWindow.Presenter is not OverlappedPresenter presenter ||
                           presenter.State != OverlappedPresenterState.Minimized;
-            _monitor.SetWidgetVisible(visible);
-            if (visible)
+            _monitor.SetWidgetVisible(visible, _isExpanded);
+            if (visible && !_sizing)
             {
                 var position = appWindow.Position;
                 var settings = AppSettingsService.Current.Values;
+                if (_isExpanded) return;
+                _compactX = position.X;
+                _compactY = position.Y;
                 if (settings.WidgetX != position.X || settings.WidgetY != position.Y)
                 {
                     settings.WidgetX = position.X;
@@ -56,7 +61,6 @@ public sealed partial class WidgetWindow : Window
                 }
             }
         };
-        appWindow.Resize(new SizeInt32(280, 84));
         try
         {
             var iconPath = System.IO.Path.Combine(System.AppContext.BaseDirectory, "Assets", "app_icon-v2.ico");
@@ -79,23 +83,34 @@ public sealed partial class WidgetWindow : Window
             presenter.SetBorderAndTitleBar(true, false);
         }
 
-        var area = DisplayArea.GetFromWindowId(windowId, DisplayAreaFallback.Primary);
-        if (area is not null)
-        {
-            var work = area.WorkArea;
-            var settings = AppSettingsService.Current.Values;
-            var position = settings.WidgetX >= 0 && settings.WidgetY >= 0
-                ? new PointInt32(settings.WidgetX, settings.WidgetY)
-                : new PointInt32(work.X + work.Width - 320, work.Y + 32);
-            appWindow.Move(position);
-        }
+        var work = DisplayArea.GetFromWindowId(windowId, DisplayAreaFallback.Primary).WorkArea;
+        var saved = AppSettingsService.Current.Values;
+        var firstRun = saved.WidgetX == -1 && saved.WidgetY == -1;
+        _compactX = firstRun ? work.X + work.Width - (int)(280 * NativeMethods.WindowScale(hwnd)) : saved.WidgetX;
+        _compactY = firstRun ? work.Y + 24 : saved.WidgetY;
+        ResizeIsland(_compactX, _compactY);
+    }
 
-        RootGrid.RequestedTheme = AppSettingsService.Current.Values.Theme switch
+    private void ResizeIsland(int x, int y)
+    {
+        if (_appWindow is null) return;
+        var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(this);
+        var scale = NativeMethods.WindowScale(hwnd);
+        var work = DisplayArea.GetFromWindowId(_appWindow.Id, DisplayAreaFallback.Primary).WorkArea;
+        _sizing = true;
+        try
         {
-            "Light" => ElementTheme.Light,
-            "Dark" => ElementTheme.Dark,
-            _ => ElementTheme.Default
-        };
+            var width = (int)Math.Ceiling((_isExpanded ? 292 : 252) * scale);
+            var height = (int)Math.Ceiling((_isExpanded ? 182 : 58) * scale);
+            // The borderless presenter still adds a caption allowance to ResizeClient.
+            _appWindow.Resize(new SizeInt32(width + 2, height + 2));
+            var size = _appWindow.Size;
+            if (_isExpanded) x -= size.Width - _compactWidth;
+            _appWindow.Move(new PointInt32(
+                Math.Clamp(x, work.X, work.X + Math.Max(0, work.Width - size.Width)),
+                Math.Clamp(y, work.Y, work.Y + Math.Max(0, work.Height - size.Height))));
+        }
+        finally { _sizing = false; }
     }
 
     private void RootGrid_PointerPressed(object sender, PointerRoutedEventArgs e)
@@ -108,6 +123,11 @@ public sealed partial class WidgetWindow : Window
             var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(this);
             NativeMethods.ReleaseCapture();
             NativeMethods.SendMessage(hwnd, NativeMethods.WM_NCLBUTTONDOWN, NativeMethods.HTCAPTION, 0);
+            if (_isExpanded && _appWindow is not null)
+            {
+                _compactX = _appWindow.Position.X + _appWindow.Size.Width - _compactWidth;
+                _compactY = _appWindow.Position.Y;
+            }
             e.Handled = true;
         }
     }
@@ -122,28 +142,31 @@ public sealed partial class WidgetWindow : Window
         return false;
     }
 
-    private void WidgetDragRegion_RightTapped(object sender, RightTappedRoutedEventArgs e)
-    {
-        e.Handled = false;
-    }
-
-    private async void Clean_Click(object sender, RoutedEventArgs e) => await ViewModel.CleanAsync();
-    private async void Optimize_Click(object sender, RoutedEventArgs e) => await ViewModel.CleanAsync();
     private void ToggleIsland_Click(object sender, RoutedEventArgs e) => SetExpanded(!_isExpanded);
+
+    internal void Expand() => SetExpanded(true);
 
     private void SetExpanded(bool expanded)
     {
+        if (_appWindow is null || _isExpanded == expanded) return;
+        if (expanded)
+        {
+            _compactX = _appWindow.Position.X;
+            _compactY = _appWindow.Position.Y;
+            _compactWidth = _appWindow.Size.Width;
+        }
         _isExpanded = expanded;
+        _monitor.SetWidgetVisible(true, expanded);
         ExpandedContent.Visibility = expanded ? Visibility.Visible : Visibility.Collapsed;
         ExpandGlyph.Glyph = expanded ? "\uE70E" : "\uE70D";
 
-        if (_appWindow is null) return;
-        var width = expanded ? 376 : 280;
-        var height = expanded ? 204 : 84;
-        var current = _appWindow.Size;
-        var position = _appWindow.Position;
-        _appWindow.Resize(new SizeInt32(width, height));
-        _appWindow.Move(new PointInt32(position.X + current.Width - width, position.Y));
+        ResizeIsland(_compactX, _compactY);
+    }
+
+    private void Hardware_Click(object sender, RoutedEventArgs e)
+    {
+        SetExpanded(false);
+        _showDashboard(DashboardSection.Hardware);
     }
 
     private void Details_Click(object sender, RoutedEventArgs e)
@@ -171,8 +194,6 @@ public sealed partial class WidgetWindow : Window
 
     private void Close_Click(object sender, RoutedEventArgs e)
     {
-        _ = ((App)Application.Current).ShutdownAsync().ContinueWith(
-            _ => Application.Current.Exit(),
-            TaskScheduler.FromCurrentSynchronizationContext());
+        ((App)Application.Current).RequestShutdown();
     }
 }

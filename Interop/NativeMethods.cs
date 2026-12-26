@@ -9,6 +9,15 @@ internal static class NativeMethods
     internal const uint SE_PRIVILEGE_ENABLED = 0x00000002;
     internal const int SystemMemoryListInformation = 80;
     internal const int MemoryPurgeStandbyList = 4;
+    [DllImport("user32.dll")]
+    private static extern uint GetDpiForWindow(nint hwnd);
+
+    internal static double WindowScale(nint hwnd)
+    {
+        var dpi = GetDpiForWindow(hwnd);
+        return dpi > 0 ? dpi / 96d : 1d;
+    }
+
     internal const uint WM_NCLBUTTONDOWN = 0x00A1;
     internal const nint HTCAPTION = 2;
 

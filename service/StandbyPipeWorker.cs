@@ -1,26 +1,24 @@
 using System.ComponentModel;
 using System.Diagnostics;
 using System.IO.Pipes;
-using System.Runtime.InteropServices;
 using System.Security.AccessControl;
 using System.Security.Principal;
 using System.Text;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
-using Microsoft.Win32.SafeHandles;
 using Veltrixa.Contracts;
 
 namespace Veltrixa.StandbyService;
 
 public sealed class StandbyPipeWorker : BackgroundService
 {
-    public const string ServiceName = "VeltrixaStandby";
+    public const string ServiceName = StandbyPipeProtocol.ServiceName;
     private const string DisplayName = "Veltrixa Standby Memory Service";
-    private const string HelperFileName = "veltrixa-native.exe";
     private const int RequestLimit = 16;
     private static readonly TimeSpan RequestTimeout = TimeSpan.FromSeconds(5);
     private static readonly TimeSpan PurgeTimeout = TimeSpan.FromSeconds(30);
 
+    private readonly AcerSensors _sensors = new();
     private readonly ILogger<StandbyPipeWorker> _logger;
 
     public StandbyPipeWorker(ILogger<StandbyPipeWorker> logger) => _logger = logger;
@@ -35,13 +33,6 @@ public sealed class StandbyPipeWorker : BackgroundService
                 await using var pipe = CreatePipe();
                 await pipe.WaitForConnectionAsync(stoppingToken);
 
-                if (!IsLocalClient(pipe.SafePipeHandle))
-                {
-                    _logger.LogWarning("Rejected a non-local pipe client");
-                    await WriteResponseAsync(pipe, "ERR:REMOTE", stoppingToken);
-                    continue;
-                }
-
                 using var requestTimeout = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken);
                 requestTimeout.CancelAfter(RequestTimeout);
                 string? request;
@@ -52,6 +43,12 @@ public sealed class StandbyPipeWorker : BackgroundService
                 catch (OperationCanceledException) when (!stoppingToken.IsCancellationRequested)
                 {
                     await WriteResponseAsync(pipe, "ERR:TIMEOUT", stoppingToken);
+                    continue;
+                }
+
+                if (request == StandbyPipeProtocol.SensorsRequest)
+                {
+                    await WriteResponseAsync(pipe, _sensors.Read(), stoppingToken);
                     continue;
                 }
 
@@ -92,6 +89,11 @@ public sealed class StandbyPipeWorker : BackgroundService
     {
         var security = new PipeSecurity();
         security.SetAccessRuleProtection(isProtected: true, preserveInheritance: false);
+        // Windows identifies network logons independently of the client's computer name.
+        security.AddAccessRule(new PipeAccessRule(
+            new SecurityIdentifier(WellKnownSidType.NetworkSid, null),
+            PipeAccessRights.FullControl,
+            AccessControlType.Deny));
         security.AddAccessRule(new PipeAccessRule(
             new SecurityIdentifier(WellKnownSidType.LocalSystemSid, null),
             PipeAccessRights.FullControl,
@@ -102,7 +104,7 @@ public sealed class StandbyPipeWorker : BackgroundService
             AccessControlType.Allow));
         security.AddAccessRule(new PipeAccessRule(
             new SecurityIdentifier(WellKnownSidType.InteractiveSid, null),
-            PipeAccessRights.ReadWrite,
+            StandbyPipeProtocol.ClientAccess,
             AccessControlType.Allow));
 
         return NamedPipeServerStreamAcl.Create(
@@ -152,16 +154,9 @@ public sealed class StandbyPipeWorker : BackgroundService
         }
     }
 
-    private static bool IsLocalClient(SafePipeHandle pipe)
-    {
-        var computerName = new StringBuilder(256);
-        return GetNamedPipeClientComputerName(pipe, computerName, (uint)computerName.Capacity) &&
-               string.Equals(computerName.ToString(), Environment.MachineName, StringComparison.OrdinalIgnoreCase);
-    }
-
     private async Task<string> PurgeStandbyAsync(CancellationToken stoppingToken)
     {
-        var helperPath = Path.Combine(AppContext.BaseDirectory, HelperFileName);
+        var helperPath = Path.Combine(AppContext.BaseDirectory, StandbyPipeProtocol.HelperFileName);
         if (!File.Exists(helperPath))
         {
             _logger.LogError("Native Standby helper is missing at {HelperPath}", helperPath);
@@ -173,7 +168,7 @@ public sealed class StandbyPipeWorker : BackgroundService
             using var process = Process.Start(new ProcessStartInfo
             {
                 FileName = helperPath,
-                ArgumentList = { "purge" },
+                ArgumentList = { StandbyPipeProtocol.HelperArgument },
                 UseShellExecute = false,
                 CreateNoWindow = true,
                 WindowStyle = ProcessWindowStyle.Hidden
@@ -227,11 +222,4 @@ public sealed class StandbyPipeWorker : BackgroundService
             _logger.LogError(ex, "Could not terminate the native Standby helper");
         }
     }
-
-    [DllImport("kernel32.dll", EntryPoint = "GetNamedPipeClientComputerNameW", CharSet = CharSet.Unicode, SetLastError = true)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool GetNamedPipeClientComputerName(
-        SafePipeHandle pipe,
-        StringBuilder clientComputerName,
-        uint maxLength);
 }

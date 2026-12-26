@@ -1,0 +1,24 @@
+<Project>
+  <Target Name="BuildNativeHelper" BeforeTargets="PrepareForBuild"
+          Condition="$([MSBuild]::IsOSPlatform('Windows'))">
+    <Exec Command="cargo build --release --manifest-path &quot;$(MSBuildThisFileDirectory)Cargo.toml&quot; --target x86_64-pc-windows-msvc"
+          WorkingDirectory="$(MSBuildThisFileDirectory)"
+          IgnoreExitCode="false" />
+  </Target>
+
+  <Target Name="CopyNativeHelperToPublish" AfterTargets="ComputeFilesToPublish">
+    <ItemGroup>
+      <ResolvedFileToPublish Include="$(MSBuildThisFileDirectory)target\x86_64-pc-windows-msvc\release\veltrixa-native.exe"
+                             RelativePath="veltrixa-native.exe"
+                             CopyToPublishDirectory="PreserveNewest"
+                             Condition="Exists('$(MSBuildThisFileDirectory)target\x86_64-pc-windows-msvc\release\veltrixa-native.exe')" />
+    </ItemGroup>
+  </Target>
+
+  <Target Name="CopyNativeHelperToOutput" AfterTargets="Build"
+          Condition="$([MSBuild]::IsOSPlatform('Windows'))">
+    <Copy SourceFiles="$(MSBuildThisFileDirectory)target\x86_64-pc-windows-msvc\release\veltrixa-native.exe"
+          DestinationFiles="$(TargetDir)veltrixa-native.exe"
+          SkipUnchangedFiles="true" />
+  </Target>
+</Project>

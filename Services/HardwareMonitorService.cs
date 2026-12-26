@@ -1,5 +1,6 @@
 using LibreHardwareMonitor.Hardware;
 using Veltrixa.Models;
+using Veltrixa.Contracts;
 
 namespace Veltrixa.Services;
 
@@ -12,15 +13,41 @@ public sealed class HardwareMonitorService : IDisposable
     private static readonly string[] GpuTemperatureNames = ["GPU Core", "GPU Edge", "Edge", "Core"];
     private static readonly string[] HotspotNames = ["Hot Spot", "Hotspot", "Junction"];
     private static readonly string[] GpuLoadNames = ["GPU Core", "Core", "GPU D3D"];
-    private static readonly string[] GpuUsedMemoryNames = ["GPU Memory Used", "Memory Used", "D3D Dedicated Memory Used"];
-    private static readonly string[] GpuTotalMemoryNames = ["GPU Memory Total", "Memory Total", "D3D Dedicated Memory Total"];
+    private static readonly string[] GpuUsedMemoryNames = ["D3D Dedicated Memory Used", "GPU Memory Used", "GPU Memory Allocated"];
+    private static readonly string[] GpuTotalMemoryNames = ["D3D Dedicated Memory Total", "GPU Memory Total"];
     private static readonly string[] GpuFanNames = ["GPU"];
 
     private readonly object _sync = new();
+    private readonly WindowsGpuMetrics _windowsGpu = new();
     private Computer? _computer;
     private DeviceEntry? _cpu;
     private DeviceEntry? _gpu;
     private DeviceEntry? _motherboard;
+    private DeviceEntry[] _batteries = [];
+    private long _nextFirmwareTry;
+    private readonly bool _acer = StandbyPipeProtocol.IsAcer;
+
+    public static (double? Cpu, double? Fan, double? GraphicsFan) ParseSensors(string? line)
+    {
+        var fields = line?.Split(':');
+        if (fields is not ["READ", _, _, _]) return default;
+        static double? Reading(string text, int max) =>
+            int.TryParse(text, out var value) && value > 0 && value <= max ? value : null;
+        return (Reading(fields[1], 149), Reading(fields[2], 30000), Reading(fields[3], 30000));
+    }
+
+    private (double? Cpu, double? Fan, double? GraphicsFan) ReadFirmware()
+    {
+        if (!_acer || Environment.TickCount64 < _nextFirmwareTry) return default;
+        try
+        {
+            var line = LocalServiceClient.Request(StandbyPipeProtocol.SensorsRequest, 200, 1800);
+            if (line?.StartsWith("READ:", StringComparison.Ordinal) == true) return ParseSensors(line);
+        }
+        catch (Exception ex) when (ex is TimeoutException or IOException or UnauthorizedAccessException) { }
+        _nextFirmwareTry = Environment.TickCount64 + 30000;
+        return default;
+    }
     private bool _disposed;
     private int _startFailures;
     private long _retryStartAt;
@@ -56,6 +83,8 @@ public sealed class HardwareMonitorService : IDisposable
                     .FirstOrDefault();
                 var board = hardware.FirstOrDefault(h => h.HardwareType == HardwareType.Motherboard);
 
+                _batteries = hardware.Where(h => h.HardwareType == HardwareType.Battery)
+                    .Select(h => new DeviceEntry(h)).ToArray();
                 _cpu = cpu is null ? null : new DeviceEntry(cpu);
                 _gpu = gpu is null ? null : new DeviceEntry(gpu);
                 _motherboard = board is null ? null : new DeviceEntry(board);
@@ -87,17 +116,40 @@ public sealed class HardwareMonitorService : IDisposable
 
             var cpuTemp = FindTemperature(cpuSensors, CpuTemperatureNames, allowFallback: true)
                 ?? FindTemperature(boardSensors, BoardCpuTemperatureNames);
-            var gpuTemp = FindTemperature(gpuSensors, GpuTemperatureNames);
+            var windows = _gpu is null ? default : _windowsGpu.Read(_gpu.Name);
+            var gpuTemp = windows.Temperature ?? FindTemperature(gpuSensors, GpuTemperatureNames);
             // A core/edge temperature is never substituted for a missing hotspot sensor.
             var gpuHotspot = FindTemperature(gpuSensors, HotspotNames);
             var cpuLoad = FindSensor(cpuSensors, SensorType.Load, CpuLoadNames);
-            var gpuLoad = FindSensor(gpuSensors, SensorType.Load, GpuLoadNames);
+            var gpuLoad = windows.Load ?? (_windowsGpu.WarmingUp ? null : FindSensor(gpuSensors, SensorType.Load, GpuLoadNames));
             var cpuFan = FindSensor(cpuSensors, SensorType.Fan, CpuFanNames)
                 ?? FindSensor(boardSensors, SensorType.Fan, CpuFanNames);
-            var gpuFan = FindSensor(gpuSensors, SensorType.Fan, GpuFanNames);
+            var gpuFan = windows.Fan ?? FindSensor(gpuSensors, SensorType.Fan, GpuFanNames)
+                ?? gpuSensors.Where(s => s.SensorType == SensorType.Fan).Select(ReadValue).FirstOrDefault(v => v.HasValue);
             var gpuMemUsed = FindSensor(gpuSensors, SensorType.SmallData, GpuUsedMemoryNames);
             var gpuMemTotal = FindSensor(gpuSensors, SensorType.SmallData, GpuTotalMemoryNames);
 
+            var firmware = ReadFirmware();
+            cpuTemp ??= firmware.Cpu;
+            cpuFan ??= firmware.Fan;
+            gpuFan ??= firmware.GraphicsFan;
+            var fans = boardSensors.Where(sensor => sensor.SensorType == SensorType.Fan &&
+                !sensor.Name.Contains("CPU", StringComparison.OrdinalIgnoreCase) && ReadValue(sensor).HasValue)
+                .Select(sensor => $"{sensor.Name} {sensor.Value:F0} RPM");
+            var batteryReadings = new List<string>();
+            foreach (var battery in _batteries)
+            {
+                var sensors = ReadSensors(battery, errors);
+                var level = FindSensor(sensors, SensorType.Level, ["Charge Level"]);
+                if (level is not double charge) continue;
+                var rate = FindSensor(sensors, SensorType.Power, ["Discharge Rate"]);
+                var charging = sensors.FirstOrDefault(s => s.SensorType == SensorType.Power &&
+                    s.Name.Equals("Charge Rate", StringComparison.OrdinalIgnoreCase)) is { } input
+                    ? ReadValue(input) : null;
+                var detail = rate > 0 ? $" · Descarga {rate:F1} W" :
+                    charging > 0 ? $" · Carga {charging:F1} W" : "";
+                batteryReadings.Add($"{charge:F0}%{detail}");
+            }
             if (_cpu is null) errors.Add("CPU no detectada.");
             else if (cpuTemp is null) errors.Add("Temperatura CPU no disponible.");
             if (_gpu is null) errors.Add("GPU no detectada.");
@@ -106,6 +158,12 @@ public sealed class HardwareMonitorService : IDisposable
             return new HardwareSnapshot(cpuTemp, gpuTemp, gpuHotspot, cpuLoad, gpuLoad,
                 gpuMemUsed, gpuMemTotal, cpuFan, gpuFan, _cpu?.Name ?? "CPU", _gpu?.Name ?? "GPU", DateTimeOffset.Now)
             {
+                Battery = string.Join("  ·  ", batteryReadings),
+                OtherFans = string.Join("  ·  ", fans),
+                GpuSharedUsedMb = FindSensor(gpuSensors, SensorType.SmallData, ["D3D Shared Memory Used"]),
+                GpuSharedTotalMb = FindSensor(gpuSensors, SensorType.SmallData, ["D3D Shared Memory Total"]),
+                CpuClockMhz = FindSensor(cpuSensors, SensorType.Clock, ["Cores (Average)", "Core Average"]),
+                GpuClockMhz = FindSensor(gpuSensors, SensorType.Clock, ["GPU Core", "Graphics"]),
                 Error = errors.Count == 0 ? null : string.Join(" ", errors)
             };
         }
@@ -115,6 +173,7 @@ public sealed class HardwareMonitorService : IDisposable
     {
         var candidate = new Computer
         {
+            IsBatteryEnabled = true,
             IsCpuEnabled = true,
             IsGpuEnabled = true,
             IsMemoryEnabled = false, // RAM comes from MemoryService; do not sample it twice.
@@ -194,7 +253,8 @@ public sealed class HardwareMonitorService : IDisposable
         return sensor.SensorType switch
         {
             SensorType.Temperature when value is > 0 and < 150 => value,
-            SensorType.Load when value is >= 0 and <= 100 => value,
+            SensorType.Clock or SensorType.Power when value > 0 => value,
+            SensorType.Load or SensorType.Level when value is >= 0 and <= 100 => value,
             SensorType.Fan or SensorType.SmallData when value >= 0 => value,
             _ => null
         };
@@ -207,6 +267,8 @@ public sealed class HardwareMonitorService : IDisposable
 
     private void CloseComputer()
     {
+        foreach (var battery in _batteries) battery.Dispose();
+        _batteries = [];
         _cpu?.Dispose();
         _gpu?.Dispose();
         _motherboard?.Dispose();
@@ -225,6 +287,7 @@ public sealed class HardwareMonitorService : IDisposable
         {
             if (_disposed) return;
             _disposed = true;
+            _windowsGpu.Dispose();
             CloseComputer();
         }
     }

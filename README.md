@@ -10,10 +10,13 @@
 [![Rust](https://img.shields.io/badge/Rust-000000?logo=rust&logoColor=white)](https://www.rust-lang.org/)
 [![PowerShell](https://img.shields.io/badge/PowerShell-5391FE?logo=powershell&logoColor=white)](https://learn.microsoft.com/powershell/)
 
+El monitoreo y la limpieza funcionan localmente, incluso sin internet. Al abrir el panel por primera vez en la sesión, la aplicación consulta la última versión publicada en GitHub para avisar en el panel si hay una actualización. No envía las mediciones ni descarga actualizaciones.
+
 ## ✨ Funciones
 
 - 🧠 RAM en uso, disponible y caché Standby.
 - 🌡️ Sensores de CPU/GPU y procesos.
+- El perfil Normal actualiza RAM, sensores y procesos cada 2, 3 y 5 segundos. Ahorro usa 5, 10 y 15 segundos.
 - 🪟 Panel y widget flotante compacto, con temas claro y oscuro.
 - 🧹 Liberación manual de Standby; nunca se limpia automáticamente.
 

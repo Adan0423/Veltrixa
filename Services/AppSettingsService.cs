@@ -4,11 +4,13 @@ namespace Veltrixa.Services;
 
 public sealed class AppSettings
 {
+    public bool PowerSaving { get; set; }
+    public bool CompactLayoutInitialized { get; set; }
     public string Theme { get; set; } = "Default";
     public int WidgetX { get; set; } = -1;
     public int WidgetY { get; set; } = -1;
-    public int DashboardWidth { get; set; } = 1080;
-    public int DashboardHeight { get; set; } = 720;
+    public int DashboardWidth { get; set; }
+    public int DashboardHeight { get; set; }
 }
 
 public sealed class AppSettingsService
@@ -22,7 +24,6 @@ public sealed class AppSettingsService
     private AppSettingsService()
     {
         var root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Veltrixa");
-        Directory.CreateDirectory(root);
         _path = Path.Combine(root, "settings.json");
         Values = Load();
     }
@@ -31,10 +32,18 @@ public sealed class AppSettingsService
     {
         lock (_sync)
         {
-            var json = JsonSerializer.Serialize(Values, new JsonSerializerOptions { WriteIndented = true });
-            var temp = _path + ".tmp";
-            File.WriteAllText(temp, json);
-            File.Move(temp, _path, overwrite: true);
+            try
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(_path)!);
+                var json = JsonSerializer.Serialize(Values, new JsonSerializerOptions { WriteIndented = true });
+                var temp = _path + ".tmp";
+                File.WriteAllText(temp, json);
+                File.Move(temp, _path, overwrite: true);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                LoggingService.Write("Settings", ex);
+            }
         }
     }
 

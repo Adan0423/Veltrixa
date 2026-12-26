@@ -1,9 +1,7 @@
 using System.ComponentModel;
 using System.Diagnostics;
-using System.IO.Pipes;
 using System.Runtime.InteropServices;
 using System.Security;
-using System.Text;
 using Microsoft.Win32;
 using Veltrixa.Contracts;
 using Veltrixa.Interop;
@@ -62,9 +60,7 @@ public sealed class MemoryService : IDisposable
     public CleanResult PurgeStandby()
     {
         lock (PurgeSync)
-        lock (_sync)
         {
-            ObjectDisposedException.ThrowIf(_disposed, this);
             var before = ReadSnapshot();
 
             bool serviceInstalled;
@@ -87,7 +83,7 @@ public sealed class MemoryService : IDisposable
 
             try
             {
-                var response = RequestStandbyPurge();
+                var response = LocalServiceClient.Request(StandbyPipeProtocol.PurgeRequest);
                 if (response != StandbyPipeProtocol.SuccessResponse)
                     return new CleanResult(false, before.StandbyBytes, before.StandbyBytes,
                         GetPurgeFailureMessage(response));
@@ -115,7 +111,7 @@ public sealed class MemoryService : IDisposable
     private static bool IsStandbyServiceInstalled()
     {
         using var serviceKey = Registry.LocalMachine.OpenSubKey(
-            @"SYSTEM\CurrentControlSet\Services\VeltrixaStandby",
+            $@"SYSTEM\CurrentControlSet\Services\{StandbyPipeProtocol.ServiceName}",
             writable: false);
         return serviceKey is not null;
     }
@@ -124,8 +120,8 @@ public sealed class MemoryService : IDisposable
     {
         var helperPath = new[]
         {
-            Path.Combine(AppContext.BaseDirectory, "veltrixa-native.exe"),
-            Path.Combine(AppContext.BaseDirectory, "service", "veltrixa-native.exe")
+            Path.Combine(AppContext.BaseDirectory, StandbyPipeProtocol.HelperFileName),
+            Path.Combine(AppContext.BaseDirectory, "service", StandbyPipeProtocol.HelperFileName)
         }.FirstOrDefault(File.Exists);
         if (helperPath is null)
             return new CleanResult(false, before.StandbyBytes, before.StandbyBytes,
@@ -136,7 +132,7 @@ public sealed class MemoryService : IDisposable
             using var process = Process.Start(new ProcessStartInfo
             {
                 FileName = helperPath,
-                Arguments = "purge",
+                Arguments = StandbyPipeProtocol.HelperArgument,
                 UseShellExecute = true,
                 Verb = "runas",
                 CreateNoWindow = true,
@@ -155,7 +151,7 @@ public sealed class MemoryService : IDisposable
 
             if (process.ExitCode != 0)
                 return new CleanResult(false, before.StandbyBytes, before.StandbyBytes,
-                    $"No se pudo liberar la lista Standby (código {process.ExitCode}).");
+                    StandbyPipeProtocol.HelperError(process.ExitCode));
 
             return CreateSuccessfulPurgeResult(before);
         }
@@ -175,35 +171,7 @@ public sealed class MemoryService : IDisposable
     {
         Thread.Sleep(180);
         var after = ReadSnapshot();
-        var message = before.StandbyBytes.HasValue && after.StandbyBytes.HasValue
-            ? "Caché Standby liberada."
-            : "Caché Standby liberada; no se pudo medir la variación de memoria.";
-        return new CleanResult(true, before.StandbyBytes, after.StandbyBytes, message);
-    }
-
-    private static string? RequestStandbyPurge()
-    {
-        using var pipe = new NamedPipeClientStream(
-            ".",
-            StandbyPipeProtocol.PipeName,
-            PipeDirection.InOut,
-            PipeOptions.None);
-        pipe.Connect(5_000);
-
-        using var writer = new StreamWriter(pipe, new UTF8Encoding(false), 128, leaveOpen: true);
-        using var reader = new StreamReader(pipe, new UTF8Encoding(false), detectEncodingFromByteOrderMarks: false, 128, leaveOpen: true);
-        writer.WriteLine(StandbyPipeProtocol.PurgeRequest);
-        writer.Flush();
-
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(35));
-        try
-        {
-            return reader.ReadLineAsync(timeout.Token).AsTask().GetAwaiter().GetResult();
-        }
-        catch (OperationCanceledException) when (timeout.IsCancellationRequested)
-        {
-            throw new TimeoutException("The Standby service response timed out.");
-        }
+        return CleanResult.Completed(before.StandbyBytes, after.StandbyBytes);
     }
 
     private static string GetPurgeFailureMessage(string? response)
@@ -216,10 +184,13 @@ public sealed class MemoryService : IDisposable
             return "El servicio Standby no pudo iniciar la limpieza.";
         if (response == "ERR:HELPER_TIMEOUT")
             return "La limpieza de la memoria Standby excedió el tiempo de espera.";
-        if (response.StartsWith("ERR:HELPER:", StringComparison.Ordinal))
-            return $"No se pudo liberar la lista Standby (código {response["ERR:HELPER:".Length..]}).";
+        const string prefix = "ERR:HELPER:";
+        if (response.StartsWith(prefix, StringComparison.Ordinal) &&
+            int.TryParse(response.AsSpan(prefix.Length), out var code))
+            return StandbyPipeProtocol.HelperError(code);
         return response switch
         {
+            "ERR:REMOTE" => "El servicio rechazó la conexión local. Actualiza el servicio de Veltrixa.",
             "ERR:TIMEOUT" => "El servicio Standby no recibió la solicitud completa a tiempo.",
             _ => "El servicio Standby rechazó la solicitud de limpieza."
         };
@@ -311,6 +282,18 @@ public sealed class MemoryService : IDisposable
 
 public sealed record CleanResult(bool Success, ulong? BeforeBytes, ulong? AfterBytes, string Message)
 {
+    public static CleanResult Completed(ulong? before, ulong? after)
+    {
+        var message = (before, after) switch
+        {
+            (ulong start, ulong end) when start > end =>
+                $"Standby disminuyó {(start - end) / 1048576d:N1} MB.",
+            (ulong, ulong) => "Limpieza ejecutada sin reducción neta de Standby.",
+            _ => "Limpieza ejecutada sin medición disponible."
+        };
+        return new(true, before, after, message);
+    }
+
     public ulong? ReleasedBytes => Success && BeforeBytes is ulong before && AfterBytes is ulong after
         ? (before > after ? before - after : 0)
         : null;

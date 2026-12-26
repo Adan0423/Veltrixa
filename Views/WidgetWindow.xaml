@@ -2,118 +2,104 @@
     x:Class="Veltrixa.Views.WidgetWindow"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
-    <Window.SystemBackdrop>
-        <MicaBackdrop />
-    </Window.SystemBackdrop>
-    <Grid x:Name="RootGrid" Background="#E9101420" Padding="8">
+    <Grid x:Name="RootGrid" RequestedTheme="{x:Bind ViewModel.Theme, Mode=OneWay}"
+          Background="{ThemeResource ApplicationPageBackgroundThemeBrush}">
         <Grid.ContextFlyout>
             <MenuFlyout>
-                <MenuFlyoutItem Text="Panel" Click="Details_Click" />
+                <MenuFlyoutItem Text="Resumen" Click="Details_Click" />
+                <MenuFlyoutItem Text="Hardware" Click="Hardware_Click" />
                 <MenuFlyoutItem Text="Procesos" Click="Processes_Click" />
                 <MenuFlyoutSeparator />
+                <MenuFlyoutItem Text="Minimizar" Click="Minimize_Click" />
                 <MenuFlyoutItem Text="Cerrar" Click="Close_Click" />
             </MenuFlyout>
         </Grid.ContextFlyout>
-        <Border x:Name="IslandSurface" Background="#F2161C2B" BorderBrush="#596F8DB5"
-                BorderThickness="1" CornerRadius="28" Padding="10">
-            <Grid RowSpacing="10">
+        <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                BorderThickness="1" CornerRadius="12" Padding="8,5">
+            <Grid RowSpacing="6">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
                 </Grid.RowDefinitions>
-
-                <Grid ColumnSpacing="8">
+                <Grid ColumnSpacing="6">
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="34" />
+                        <ColumnDefinition Width="24" />
                         <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="30" />
                     </Grid.ColumnDefinitions>
-                    <Image Source="ms-appx:///Assets/app_icon-v2.png" Width="30" Height="30"
-                           Stretch="UniformToFill" AutomationProperties.Name="Veltrixa" />
-                    <Button x:Name="IslandToggle" Grid.Column="1" Click="ToggleIsland_Click" Padding="0"
-                            Background="Transparent" BorderThickness="0" HorizontalContentAlignment="Stretch"
-                            AutomationProperties.Name="Expandir o contraer isla de rendimiento">
-                        <Grid ColumnSpacing="8">
+                    <Image Source="ms-appx:///Assets/app_icon-v2.png" Width="23" Height="23"
+                           AutomationProperties.Name="Veltrixa" ToolTipService.ToolTip="Arrastra para mover" />
+                    <Button Grid.Column="1" Style="{StaticResource IslandButtonStyle}" Click="ToggleIsland_Click"
+                            HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Padding="2,0"
+                            AutomationProperties.Name="Expandir o contraer el widget">
+                        <Grid ColumnSpacing="6">
                             <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
-                            <StackPanel VerticalAlignment="Center" Spacing="2">
-                                <StackPanel Orientation="Horizontal" Spacing="5">
-                                    <TextBlock Text="En uso" FontSize="9" Foreground="#9AA8BE" />
-                                    <TextBlock Text="{x:Bind ViewModel.UsedRam, Mode=OneWay}" FontSize="15"
-                                               FontWeight="SemiBold" Foreground="White" TextWrapping="NoWrap" />
-                                </StackPanel>
-                                <StackPanel Orientation="Horizontal" Spacing="5">
-                                    <TextBlock Text="En caché" FontSize="10" Foreground="#AEBBD0" />
-                                    <TextBlock Text="{x:Bind ViewModel.Standby, Mode=OneWay}" FontSize="12"
-                                               FontWeight="SemiBold" Foreground="White" TextWrapping="NoWrap"
-                                               AutomationProperties.Name="Memoria Standby en caché" />
-                                </StackPanel>
+                            <StackPanel>
+                                <TextBlock Text="RAM en uso" Style="{StaticResource LabelStyle}" />
+                                <TextBlock Text="{x:Bind ViewModel.UsedRam, Mode=OneWay}" Style="{StaticResource ReadingStyle}" FontSize="14" />
                             </StackPanel>
-                            <FontIcon x:Name="ExpandGlyph" Grid.Column="1" Glyph="&#xE70D;"
-                                      FontSize="11" Foreground="#91A1BA" VerticalAlignment="Center" />
+                            <StackPanel Grid.Column="1">
+                                <TextBlock Text="{x:Bind ViewModel.CleanLabel, Mode=OneWay}" Style="{StaticResource LabelStyle}"
+                                           TextTrimming="CharacterEllipsis" AutomationProperties.LiveSetting="Polite" />
+                                <TextBlock Text="{x:Bind ViewModel.Standby, Mode=OneWay}" Style="{StaticResource ReadingStyle}"
+                                           FontSize="14" Foreground="{ThemeResource TealBrush}" />
+                            </StackPanel>
+                            <FontIcon x:Name="ExpandGlyph" Grid.Column="2" Glyph="&#xE70D;" FontSize="10" />
                         </Grid>
                     </Button>
-                    <Button Grid.Column="2" Width="34" Height="34" Padding="0" Click="Optimize_Click"
-                            IsEnabled="{x:Bind ViewModel.CanClean, Mode=OneWay}"
-                            Background="Transparent" BorderThickness="0"
-                            AutomationProperties.Name="Liberar caché Standby"
-                            ToolTipService.ToolTip="Liberar caché Standby">
-                        <FontIcon Glyph="&#xE709;" FontSize="18" Foreground="#8CB9FF" />
+                    <Button Grid.Column="2" Width="30" Height="30" Style="{StaticResource IslandButtonStyle}"
+                            Background="{ThemeResource BrandSoftBrush}" Foreground="{ThemeResource BrandBrush}"
+                            Command="{x:Bind ViewModel.CleanCommand}" AutomationProperties.Name="Liberar caché Standby"
+                            ToolTipService.ToolTip="{x:Bind ViewModel.CleanHint, Mode=OneWay}">
+                        <FontIcon Glyph="&#xE709;" FontSize="15" />
                     </Button>
                 </Grid>
-
-                <StackPanel x:Name="ExpandedContent" Grid.Row="1" Spacing="10" Visibility="Collapsed">
-                    <ProgressBar Value="{x:Bind ViewModel.UsedPercent, Mode=OneWay}" Maximum="100" Height="4"
-                                 Foreground="#72A8FF" Background="#293346"
-                                 AutomationProperties.Name="Memoria en uso" />
-                    <Grid ColumnSpacing="8">
+                <ProgressBar Grid.Row="1" Value="{x:Bind ViewModel.UsedPercent, Mode=OneWay}" Maximum="100"
+                             Height="3" Foreground="{ThemeResource BrandBrush}" AutomationProperties.Name="RAM en uso" />
+                <StackPanel x:Name="ExpandedContent" Grid.Row="2" Visibility="Collapsed" Spacing="5">
+                    <Grid ColumnSpacing="6">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="42" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="CPU" Style="{StaticResource ReadingStyle}" Foreground="{ThemeResource BrandBrush}" />
+                        <TextBlock Grid.Column="1" Text="{x:Bind ViewModel.CpuLoad, Mode=OneWay}" Style="{StaticResource ReadingStyle}" />
+                        <TextBlock Grid.Column="2" Text="{x:Bind ViewModel.CpuTemperature, Mode=OneWay}" TextAlignment="Right"
+                                   Style="{StaticResource ReadingStyle}" />
+                    </Grid>
+                    <Grid ColumnSpacing="6">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="42" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="GPU" Style="{StaticResource ReadingStyle}" Foreground="{ThemeResource TealBrush}" />
+                        <TextBlock Grid.Column="1" Text="{x:Bind ViewModel.GpuLoad, Mode=OneWay}" Style="{StaticResource ReadingStyle}" />
+                        <TextBlock Grid.Column="2" Text="{x:Bind ViewModel.GpuTemperature, Mode=OneWay}" TextAlignment="Right"
+                                   Style="{StaticResource ReadingStyle}" />
+                    </Grid>
+                    <Grid ColumnSpacing="6">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
-                        <StackPanel Spacing="3" VerticalAlignment="Center">
-                            <TextBlock Text="CPU" FontSize="10" Foreground="#9AA8BE" />
-                            <StackPanel Orientation="Horizontal" Spacing="8">
-                                <TextBlock Text="{x:Bind ViewModel.CpuTemperature, Mode=OneWay}" FontSize="16"
-                                           FontWeight="SemiBold" Foreground="White" TextWrapping="NoWrap" />
-                                <TextBlock Text="{x:Bind ViewModel.CpuLoad, Mode=OneWay}" FontSize="10"
-                                           Foreground="#AEBBD0" VerticalAlignment="Center" TextWrapping="NoWrap" />
-                            </StackPanel>
-                        </StackPanel>
-                        <StackPanel Grid.Column="1" Spacing="3" VerticalAlignment="Center">
-                            <TextBlock Text="GPU" FontSize="10" Foreground="#9AA8BE" />
-                            <StackPanel Orientation="Horizontal" Spacing="8">
-                                <TextBlock Text="{x:Bind ViewModel.GpuTemperature, Mode=OneWay}" FontSize="16"
-                                           FontWeight="SemiBold" Foreground="White" TextWrapping="NoWrap" />
-                                <TextBlock Text="{x:Bind ViewModel.GpuLoad, Mode=OneWay}" FontSize="10"
-                                           Foreground="#AEBBD0" VerticalAlignment="Center" TextWrapping="NoWrap" />
-                            </StackPanel>
-                        </StackPanel>
-                        <StackPanel Grid.Column="2" Spacing="6" VerticalAlignment="Center">
-                            <Button Width="34" Height="34" Padding="0" Click="Details_Click"
-                                    Background="Transparent" BorderThickness="0"
-                                    AutomationProperties.Name="Abrir panel"
-                                    ToolTipService.ToolTip="Abrir panel">
-                                <FontIcon Glyph="&#xE8A9;" FontSize="14" Foreground="#C7D2E2" />
-                            </Button>
-                        </StackPanel>
-                    </Grid>
-                    <Grid ColumnSpacing="8">
-                        <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
-                        <TextBlock Text="{x:Bind ViewModel.StatusMessage, Mode=OneWay}" FontSize="10"
-                                   Foreground="#AEBBD0" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"
-                                   AutomationProperties.LiveSetting="Polite" />
-                        <ProgressRing Grid.Column="1" Width="14" Height="14"
-                                      IsActive="{x:Bind ViewModel.IsCleaning, Mode=OneWay}"
-                                      Visibility="{x:Bind ViewModel.IsCleaning, Mode=OneWay}"
-                                      AutomationProperties.Name="Limpieza en curso" />
+                        <Button Content="Resumen" Click="Details_Click"
+                                HorizontalAlignment="Stretch" FontSize="12" Padding="3,2" MinHeight="26" />
+                        <Button Grid.Column="1" Content="Hardware" Click="Hardware_Click"
+                                HorizontalAlignment="Stretch" FontSize="12" Padding="3,2" MinHeight="26" />
+                        <Button Grid.Column="2" Content="Procesos" Click="Processes_Click"
+                                HorizontalAlignment="Stretch" FontSize="12" Padding="3,2" MinHeight="26" />
                     </Grid>
+                    <TextBlock Text="{x:Bind ViewModel.WidgetMessage, Mode=OneWay}" Style="{StaticResource BodyStyle}"
+                               MaxLines="2" TextTrimming="CharacterEllipsis" AutomationProperties.LiveSetting="Polite"
+                               ToolTipService.ToolTip="{x:Bind ViewModel.WidgetMessage, Mode=OneWay}" />
                 </StackPanel>
             </Grid>
         </Border>

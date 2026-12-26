@@ -50,4 +50,35 @@ public sealed class ModelTests
         Assert.Equal("512 MB", item.WorkingSetDisplay);
         Assert.Equal("256 MB", item.PrivateDisplay);
     }
+
+    [Fact]
+    public void SearchIncludesProcessesOutsideTheDefaultThirty()
+    {
+        var rows = Enumerable.Range(1, 31)
+            .Select(i => new ProcessMemoryItem(i, $"app{i}.exe", 100 - i, 0, "—")).ToArray();
+        Assert.Equal(30, ProcessMemoryService.SelectRows(rows, "").Length);
+        Assert.Equal(31, Assert.Single(ProcessMemoryService.SelectRows(rows, " APP31 ")).Pid);
+        Assert.Equal(31, Assert.Single(ProcessMemoryService.SelectRows(rows, "31")).Pid);
+    }
+
+    [Fact]
+    public void CompletedPurgeDistinguishesMissingCountersFromNoNetChange()
+    {
+        Assert.Null(CleanResult.Completed(null, 0).ReleasedBytes);
+        Assert.Equal(0UL, CleanResult.Completed(1, 2).ReleasedBytes);
+        Assert.Equal(100UL, CleanResult.Completed(150, 50).ReleasedBytes);
+        Assert.NotEqual(CleanResult.Completed(1, 2).Message, CleanResult.Completed(2, 1).Message);
+    }
+
+    [Fact]
+    public void FirmwareFieldsAreIndependentAndInvalidSamplesStayUnknown()
+    {
+        var readings = HardwareMonitorService.ParseSensors("READ:45:2027:0");
+        Assert.Equal(45d, readings.Cpu);
+        Assert.Equal(2027d, readings.Fan);
+        Assert.Null(readings.GraphicsFan);
+        Assert.Null(HardwareMonitorService.ParseSensors("READ:999:-1:0").Cpu);
+        Assert.Null(HardwareMonitorService.ParseSensors("ERR:INVALID").Fan);
+        Assert.Null(HardwareMonitorService.ParseSensors(null).Cpu);
+    }
 }

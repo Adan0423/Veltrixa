@@ -10,20 +10,24 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <Platforms>x64</Platforms>
     <RuntimeIdentifiers>win-x64</RuntimeIdentifiers>
+    <DefineConstants>$(DefineConstants);DISABLE_XAML_GENERATED_MAIN</DefineConstants>
     <UseWinUI>true</UseWinUI>
+    <ServerGarbageCollection>false</ServerGarbageCollection>
+    <TieredPGO>false</TieredPGO>
     <WindowsPackageType>None</WindowsPackageType>
     <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
     <ApplicationIcon>Assets\app_icon-v2.ico</ApplicationIcon>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <LangVersion>latest</LangVersion>
-    <Version>1.1.0</Version>
-    <AssemblyVersion>1.1.0.0</AssemblyVersion>
-    <FileVersion>1.1.0.0</FileVersion>
+    <Version>1.2.0</Version>
+    <AssemblyVersion>$(Version).0</AssemblyVersion>
+    <FileVersion>$(Version).0</FileVersion>
     <DefaultItemExcludes>$(DefaultItemExcludes);Tests\**;tools\**;artifacts\**;dist\**;service\**</DefaultItemExcludes>
   </PropertyGroup>
 
   <ItemGroup>
+    <RuntimeHostConfigurationOption Include="System.GC.ConserveMemory" Value="6" />
     <Compile Remove="Tests\**;tools\**;artifacts\**;service\**" />
   </ItemGroup>
 
@@ -43,34 +47,11 @@
   </ItemGroup>
 
   <ItemGroup>
-    <Content Include="native\target\x86_64-pc-windows-msvc\release\veltrixa-native.exe"
-             CopyToOutputDirectory="PreserveNewest"
-             CopyToPublishDirectory="PreserveNewest"
-             Condition="Exists('native\target\x86_64-pc-windows-msvc\release\veltrixa-native.exe')" />
+    <Content Include="native\target\x86_64-pc-windows-msvc\release\veltrixa_widget.dll"
+             Link="veltrixa_widget.dll" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 
-  <Target Name="BuildNativeHelper" BeforeTargets="PrepareForBuild"
-          Condition="$([MSBuild]::IsOSPlatform('Windows'))">
-    <Exec Command="cargo build --release --manifest-path &quot;$(MSBuildProjectDirectory)\native\Cargo.toml&quot; --target x86_64-pc-windows-msvc"
-          WorkingDirectory="$(MSBuildProjectDirectory)"
-          IgnoreExitCode="false" />
-  </Target>
-
-  <Target Name="CopyNativeHelperToPublish" AfterTargets="ComputeFilesToPublish">
-    <ItemGroup>
-      <ResolvedFileToPublish Include="$(MSBuildProjectDirectory)\native\target\x86_64-pc-windows-msvc\release\veltrixa-native.exe"
-                             RelativePath="veltrixa-native.exe"
-                             CopyToPublishDirectory="PreserveNewest"
-                             Condition="Exists('$(MSBuildProjectDirectory)\native\target\x86_64-pc-windows-msvc\release\veltrixa-native.exe')" />
-    </ItemGroup>
-  </Target>
-
-  <Target Name="CopyNativeHelperToOutput" AfterTargets="Build"
-          Condition="$([MSBuild]::IsOSPlatform('Windows'))">
-    <Copy SourceFiles="$(MSBuildProjectDirectory)\native\target\x86_64-pc-windows-msvc\release\veltrixa-native.exe"
-          DestinationFiles="$(TargetDir)veltrixa-native.exe"
-          SkipUnchangedFiles="true" />
-  </Target>
+  <Import Project="native\Veltrixa.Native.targets" />
 
   <!-- Copiar archivo .pri requerido por WinUI 3 en publicaciones unpackaged (WindowsPackageType=None) -->
   <Target Name="CopyPriFileToPublish" AfterTargets="ComputeFilesToPublish">

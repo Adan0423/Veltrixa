@@ -3,7 +3,7 @@
 
 #define MyAppName "Veltrixa"
 #ifndef MyAppVersion
-  #define MyAppVersion "1.0.0"
+  #error "Falta MyAppVersion. Ejecuta build_installer.ps1."
 #endif
 #define MyAppPublisher "Adan0423"
 #define MyAppExeName "Veltrixa.exe"
@@ -16,6 +16,8 @@
 AppId={{D37E88A1-8E24-4C21-99B7-1A86105D12F1}
 AppName={#MyAppName}
 AppVersion={#MyAppVersion}
+VersionInfoVersion={#MyAppVersion}
+VersionInfoDescription=Instalador de Veltrixa
 AppVerName={#MyAppName} v{#MyAppVersion}
 AppPublisher={#MyAppPublisher}
 DefaultDirName={autopf}\{#MyAppName}
@@ -23,7 +25,7 @@ DefaultGroupName={#MyAppName}
 DisableProgramGroupPage=yes
 OutputBaseFilename=Veltrixa_Setup_v{#MyAppVersion}_x64
 OutputDir=dist
-Compression=lzma2/ultra64
+Compression=lzma2/max
 SolidCompression=yes
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
@@ -43,7 +45,8 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
 
 [Files]
-Source: "{#PublishDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "{#PublishDir}\service\Manage-StandbyService.ps1"; Flags: dontcopy
+Source: "{#PublishDir}\*"; DestDir: "{app}"; Excludes: "*.pdb"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
 Name: "{autoprograms}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; WorkingDir: "{app}"
@@ -71,7 +74,8 @@ var
   ScriptPath: String;
   ResultCode: Integer;
 begin
-  ScriptPath := '{#PublishDir}\service\Manage-StandbyService.ps1';
+  ExtractTemporaryFile('Manage-StandbyService.ps1');
+  ScriptPath := ExpandConstant('{tmp}\Manage-StandbyService.ps1');
   if RunServiceManager(ScriptPath, 'Stop', '', ResultCode) then
     Result := ''
   else
