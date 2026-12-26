@@ -106,8 +106,9 @@ if ($LASTEXITCODE -ne 0) {
     throw "dotnet publish del servicio fallo con codigo $LASTEXITCODE. No se generaron paquetes."
 }
 Copy-Item -LiteralPath $ServiceManagerScript -Destination (Join-Path $ServicePublishDir 'Manage-StandbyService.ps1') -Force
+Copy-Item -LiteralPath (Join-Path $ServicePublishDir 'veltrixa-native.exe') -Destination (Join-Path $PublishDir 'veltrixa-native.exe') -Force
 
-foreach ($requiredFile in @('Veltrixa.exe', 'Veltrixa.dll', 'Veltrixa.pri', 'resources.pri')) {
+foreach ($requiredFile in @('Veltrixa.exe', 'Veltrixa.dll', 'Veltrixa.pri', 'resources.pri', 'veltrixa-native.exe')) {
     if (-not (Test-Path -LiteralPath (Join-Path $PublishDir $requiredFile) -PathType Leaf)) {
         throw "La publicacion esta incompleta: falta $requiredFile en $PublishDir."
     }

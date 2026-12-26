@@ -42,6 +42,36 @@
     <PackageReference Include="LibreHardwareMonitorLib" Version="0.9.6" />
   </ItemGroup>
 
+  <ItemGroup>
+    <Content Include="native\target\x86_64-pc-windows-msvc\release\veltrixa-native.exe"
+             CopyToOutputDirectory="PreserveNewest"
+             CopyToPublishDirectory="PreserveNewest"
+             Condition="Exists('native\target\x86_64-pc-windows-msvc\release\veltrixa-native.exe')" />
+  </ItemGroup>
+
+  <Target Name="BuildNativeHelper" BeforeTargets="PrepareForBuild"
+          Condition="$([MSBuild]::IsOSPlatform('Windows'))">
+    <Exec Command="cargo build --release --manifest-path &quot;$(MSBuildProjectDirectory)\native\Cargo.toml&quot; --target x86_64-pc-windows-msvc"
+          WorkingDirectory="$(MSBuildProjectDirectory)"
+          IgnoreExitCode="false" />
+  </Target>
+
+  <Target Name="CopyNativeHelperToPublish" AfterTargets="ComputeFilesToPublish">
+    <ItemGroup>
+      <ResolvedFileToPublish Include="$(MSBuildProjectDirectory)\native\target\x86_64-pc-windows-msvc\release\veltrixa-native.exe"
+                             RelativePath="veltrixa-native.exe"
+                             CopyToPublishDirectory="PreserveNewest"
+                             Condition="Exists('$(MSBuildProjectDirectory)\native\target\x86_64-pc-windows-msvc\release\veltrixa-native.exe')" />
+    </ItemGroup>
+  </Target>
+
+  <Target Name="CopyNativeHelperToOutput" AfterTargets="Build"
+          Condition="$([MSBuild]::IsOSPlatform('Windows'))">
+    <Copy SourceFiles="$(MSBuildProjectDirectory)\native\target\x86_64-pc-windows-msvc\release\veltrixa-native.exe"
+          DestinationFiles="$(TargetDir)veltrixa-native.exe"
+          SkipUnchangedFiles="true" />
+  </Target>
+
   <!-- Copiar archivo .pri requerido por WinUI 3 en publicaciones unpackaged (WindowsPackageType=None) -->
   <Target Name="CopyPriFileToPublish" AfterTargets="ComputeFilesToPublish">
     <ItemGroup>

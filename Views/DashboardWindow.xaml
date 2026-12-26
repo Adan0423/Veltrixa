@@ -195,7 +195,7 @@
                                         Style="{StaticResource AccentButtonStyle}" Padding="14,9"
                                         AutomationProperties.Name="Liberar caché Standby">
                                     <StackPanel Orientation="Horizontal" Spacing="6">
-                                        <SymbolIcon Symbol="Clear" />
+                                        <FontIcon Glyph="&#xE709;" FontSize="14" />
                                         <TextBlock Text="Liberar" />
                                     </StackPanel>
                                 </Button>

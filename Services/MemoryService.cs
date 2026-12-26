@@ -1,7 +1,10 @@
 using System.ComponentModel;
+using System.Diagnostics;
 using System.IO.Pipes;
 using System.Runtime.InteropServices;
+using System.Security;
 using System.Text;
+using Microsoft.Win32;
 using Veltrixa.Contracts;
 using Veltrixa.Interop;
 using Veltrixa.Models;
@@ -64,6 +67,24 @@ public sealed class MemoryService : IDisposable
             ObjectDisposedException.ThrowIf(_disposed, this);
             var before = ReadSnapshot();
 
+            bool serviceInstalled;
+            try
+            {
+                serviceInstalled = IsStandbyServiceInstalled();
+            }
+            catch (UnauthorizedAccessException)
+            {
+                return new CleanResult(false, before.StandbyBytes, before.StandbyBytes,
+                    "Windows impidió comprobar si el servicio Standby está instalado; no se solicitó UAC.");
+            }
+            catch (SecurityException)
+            {
+                return new CleanResult(false, before.StandbyBytes, before.StandbyBytes,
+                    "Windows impidió comprobar si el servicio Standby está instalado; no se solicitó UAC.");
+            }
+
+            if (!serviceInstalled) return PurgeStandbyElevated(before);
+
             try
             {
                 var response = RequestStandbyPurge();
@@ -71,29 +92,93 @@ public sealed class MemoryService : IDisposable
                     return new CleanResult(false, before.StandbyBytes, before.StandbyBytes,
                         GetPurgeFailureMessage(response));
 
-                Thread.Sleep(180);
-                var after = ReadSnapshot();
-                var message = before.StandbyBytes.HasValue && after.StandbyBytes.HasValue
-                    ? "Caché Standby liberada."
-                    : "Caché Standby liberada; no se pudo medir la variación de memoria.";
-                return new CleanResult(true, before.StandbyBytes, after.StandbyBytes, message);
+                return CreateSuccessfulPurgeResult(before);
             }
             catch (TimeoutException)
             {
                 return new CleanResult(false, before.StandbyBytes, before.StandbyBytes,
-                    "El servicio Standby no respondió a tiempo. Reinicia Veltrixa o reinstálala.");
+                    "El servicio Standby está instalado, pero no respondió a tiempo. Repara la instalación; no se solicitó UAC.");
             }
             catch (IOException)
             {
                 return new CleanResult(false, before.StandbyBytes, before.StandbyBytes,
-                    "El servicio Standby no está disponible. Instala Veltrixa con el instalador oficial.");
+                    "El servicio Standby está instalado, pero no está disponible. Repara la instalación; no se solicitó UAC.");
             }
             catch (UnauthorizedAccessException)
             {
                 return new CleanResult(false, before.StandbyBytes, before.StandbyBytes,
-                    "Windows denegó el acceso al servicio Standby. Reinstala Veltrixa con permisos de administrador.");
+                    "Windows denegó el acceso al servicio Standby; no se solicitó UAC.");
             }
         }
+    }
+
+    private static bool IsStandbyServiceInstalled()
+    {
+        using var serviceKey = Registry.LocalMachine.OpenSubKey(
+            @"SYSTEM\CurrentControlSet\Services\VeltrixaStandby",
+            writable: false);
+        return serviceKey is not null;
+    }
+
+    private CleanResult PurgeStandbyElevated(MemorySnapshot before)
+    {
+        var helperPath = new[]
+        {
+            Path.Combine(AppContext.BaseDirectory, "veltrixa-native.exe"),
+            Path.Combine(AppContext.BaseDirectory, "service", "veltrixa-native.exe")
+        }.FirstOrDefault(File.Exists);
+        if (helperPath is null)
+            return new CleanResult(false, before.StandbyBytes, before.StandbyBytes,
+                "No se encontró el componente de limpieza. Reinstala Veltrixa desde el instalador oficial.");
+
+        try
+        {
+            using var process = Process.Start(new ProcessStartInfo
+            {
+                FileName = helperPath,
+                Arguments = "purge",
+                UseShellExecute = true,
+                Verb = "runas",
+                CreateNoWindow = true,
+                WindowStyle = ProcessWindowStyle.Hidden
+            });
+            if (process is null)
+                return new CleanResult(false, before.StandbyBytes, before.StandbyBytes,
+                    "No se pudo abrir el componente elevado de limpieza.");
+
+            if (!process.WaitForExit(60_000))
+            {
+                process.Kill(entireProcessTree: true);
+                return new CleanResult(false, before.StandbyBytes, before.StandbyBytes,
+                    "La limpieza de Standby excedió el tiempo de espera.");
+            }
+
+            if (process.ExitCode != 0)
+                return new CleanResult(false, before.StandbyBytes, before.StandbyBytes,
+                    $"No se pudo liberar la lista Standby (código {process.ExitCode}).");
+
+            return CreateSuccessfulPurgeResult(before);
+        }
+        catch (Win32Exception ex) when (ex.NativeErrorCode == 1223)
+        {
+            return new CleanResult(false, before.StandbyBytes, before.StandbyBytes,
+                "Se canceló la solicitud de administrador.");
+        }
+        catch (Win32Exception ex)
+        {
+            return new CleanResult(false, before.StandbyBytes, before.StandbyBytes,
+                $"No se pudo solicitar la limpieza elevada: {ex.Message}");
+        }
+    }
+
+    private CleanResult CreateSuccessfulPurgeResult(MemorySnapshot before)
+    {
+        Thread.Sleep(180);
+        var after = ReadSnapshot();
+        var message = before.StandbyBytes.HasValue && after.StandbyBytes.HasValue
+            ? "Caché Standby liberada."
+            : "Caché Standby liberada; no se pudo medir la variación de memoria.";
+        return new CleanResult(true, before.StandbyBytes, after.StandbyBytes, message);
     }
 
     private static string? RequestStandbyPurge()
