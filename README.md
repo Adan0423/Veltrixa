@@ -5,6 +5,10 @@
 [![Windows 10 2004+](https://img.shields.io/badge/Windows-10%202004%2B-0078D4?logo=windows&logoColor=white)](https://www.microsoft.com/windows)
 [![.NET 9](https://img.shields.io/badge/.NET-9-512BD4?logo=dotnet&logoColor=white)](https://dotnet.microsoft.com/)
 [![WinUI 3](https://img.shields.io/badge/UI-WinUI%203-00A4EF?logo=microsoft&logoColor=white)](https://learn.microsoft.com/windows/apps/winui/winui3/)
+[![C#](https://img.shields.io/badge/C%23-512BD4?logo=csharp&logoColor=white)](https://dotnet.microsoft.com/languages/csharp)
+[![XAML](https://img.shields.io/badge/XAML-0C54C2?logo=microsoft&logoColor=white)](https://learn.microsoft.com/windows/apps/winui/)
+[![Rust](https://img.shields.io/badge/Rust-000000?logo=rust&logoColor=white)](https://www.rust-lang.org/)
+[![PowerShell](https://img.shields.io/badge/PowerShell-5391FE?logo=powershell&logoColor=white)](https://learn.microsoft.com/powershell/)
 
 ## ✨ Funciones
 
