@@ -1,51 +1,72 @@
 # <img src="Assets/Veltrixa-ardilla-RAM.png" alt="Ardilla con el icono de Veltrixa" width="72" align="center"> Veltrixa
 
-> Monitor ligero de memoria y hardware para Windows, con panel e isla flotante.
+**Monitor de RAM y hardware para Windows.** Consulta la memoria en uso desde un widget flotante, identifica qué procesos consumen más RAM y libera la caché Standby cuando lo necesites.
 
-[![Windows 10 2004+](https://img.shields.io/badge/Windows-10%202004%2B-0078D4?logo=windows&logoColor=white)](https://www.microsoft.com/windows)
-[![.NET 9](https://img.shields.io/badge/.NET-9-512BD4?logo=dotnet&logoColor=white)](https://dotnet.microsoft.com/)
-[![WinUI 3](https://img.shields.io/badge/UI-WinUI%203-00A4EF?logo=microsoft&logoColor=white)](https://learn.microsoft.com/windows/apps/winui/winui3/)
-[![C#](https://img.shields.io/badge/C%23-512BD4?logo=csharp&logoColor=white)](https://dotnet.microsoft.com/languages/csharp)
-[![XAML](https://img.shields.io/badge/XAML-0C54C2?logo=microsoft&logoColor=white)](https://learn.microsoft.com/windows/apps/winui/)
-[![Rust](https://img.shields.io/badge/Rust-000000?logo=rust&logoColor=white)](https://www.rust-lang.org/)
-[![PowerShell](https://img.shields.io/badge/PowerShell-5391FE?logo=powershell&logoColor=white)](https://learn.microsoft.com/powershell/)
+[![Descargar para Windows x64](https://img.shields.io/badge/Descargar-Windows_x64-087F78?style=for-the-badge)](https://github.com/Adan0423/Veltrixa/releases/latest)
+[![Última versión](https://img.shields.io/github/v/release/Adan0423/Veltrixa?label=Versi%C3%B3n&color=7041C6&style=for-the-badge)](https://github.com/Adan0423/Veltrixa/releases)
+[![Compilación y pruebas](https://github.com/Adan0423/Veltrixa/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Adan0423/Veltrixa/actions/workflows/ci.yml)
 
-El monitoreo y la limpieza funcionan localmente, incluso sin internet. Al abrir el panel por primera vez en la sesión, la aplicación consulta la última versión publicada en GitHub para avisar en el panel si hay una actualización. No envía las mediciones ni descarga actualizaciones.
+Compatible con **Windows 10 versión 2004 o posterior y Windows 11**, en equipos x64.
 
-## ✨ Funciones
+## <img src="docs/icons/monitor.svg" width="28" align="center" alt=""> Primeros pasos
 
-- 🧠 RAM en uso, disponible y caché Standby.
-- 🌡️ Sensores de CPU/GPU y procesos.
-- El perfil Normal actualiza RAM, sensores y procesos cada 2, 3 y 5 segundos. Ahorro usa 5, 10 y 15 segundos.
-- 🪟 Panel y widget flotante compacto, con temas claro y oscuro.
-- 🧹 Liberación manual de Standby; nunca se limpia automáticamente.
+Descarga el instalador `.exe` de la [última versión](https://github.com/Adan0423/Veltrixa/releases/latest) y ejecútalo. Windows solicitará permisos de administrador para registrar el servicio. Después puedes abrir Veltrixa como usuario normal.
 
-## 🧰 Stack
+Haz clic en el centro del widget para ampliarlo o **haz clic derecho** para ir directamente a una sección.
 
-| Área | Tecnología |
-| --- | --- |
-| App | C# · .NET 9 · WinUI 3 · MVVM |
-| Hardware | LibreHardwareMonitor · APIs de Windows |
-| Limpieza | Servicio Windows · Named Pipe local · helper Rust |
-| Distribución | Windows x64 · Inno Setup 6 |
+| Sección | Qué puedes consultar |
+| :--- | :--- |
+| **Resumen** | RAM instalada, en uso y disponible. Desde aquí también puedes liberar la caché Standby. |
+| **Hardware** | Carga y temperatura de CPU y GPU, ventiladores, batería y disco del sistema, según los sensores disponibles. |
+| **Procesos** | Consumo de RAM por proceso, ordenado de mayor a menor. Busca por nombre o PID. |
 
-## 🚀 Compilar y probar
+> [!TIP]
+> Windows ya cuenta la caché Standby como memoria disponible. Una cifra alta por sí sola no indica que falte RAM. Veltrixa solo vacía esa caché cuando pulsas **Liberar**.
 
-Requiere Windows x64, .NET SDK 9 y Rust/Cargo.
+<details>
+<summary><strong>Temas y frecuencia de actualización</strong></summary>
+
+Puedes elegir entre los temas claro y oscuro. El perfil **Ahorro** reduce la frecuencia de las consultas.
+
+| Perfil | RAM | Sensores | Procesos |
+| :--- | ---: | ---: | ---: |
+| Normal | 2 s | 3 s | 5 s |
+| Ahorro | 5 s | 10 s | 15 s |
+
+</details>
+
+## <img src="docs/icons/shield.svg" width="28" align="center" alt=""> Privacidad y permisos
+
+- **Datos locales.** El monitoreo y la limpieza funcionan sin conexión. Al abrir el panel por primera vez en cada sesión, Veltrixa consulta GitHub para avisarte si hay una versión nueva. Las mediciones se quedan en tu equipo.
+- **Servicio de Windows.** `VeltrixaStandby` se inicia al abrir la app y se detiene al cerrar la última instancia, incluso si usas **Finalizar tarea**. Su inicio permanece en modo manual.
+- **Versión portable.** Si el servicio no está instalado, Windows pide autorización cada vez que solicitas liberar la caché. Con el servicio instalado, puedes hacerlo sin volver a aceptar el aviso.
+
+## <img src="docs/icons/layers.svg" width="28" align="center" alt=""> Lenguajes y tecnologías
+
+| Componente | Lenguajes y herramientas | Función |
+| :--- | :--- | :--- |
+| [Interfaz](Views/) | **C# · XAML** · .NET 9 · WinUI 3 | Panel y widget ampliado con MVVM y CommunityToolkit.Mvvm. |
+| [Widget compacto](native/src/widget.rs) | **Rust** · Win32 · GDI | Dibuja la vista compacta y procesa los clics antes de cargar WinUI. |
+| [Monitoreo](Services/) | **C#** · LibreHardwareMonitor · API de Windows | Lee los contadores de memoria, los sensores y el consumo por proceso. |
+| [Servicio](service/) | **C#** · .NET Worker · Named Pipes | Recibe solicitudes locales y ejecuta la limpieza mediante un [componente en Rust](native/src/main.rs). |
+| [Distribución](build_installer.ps1) | **PowerShell** · Inno Setup 6 | Genera el ZIP portable y el instalador para Windows x64. |
+| [Pruebas](.github/workflows/ci.yml) | xUnit · Cargo · GitHub Actions | Compila la solución y ejecuta las pruebas de C# y Rust en Windows. |
+
+## <img src="docs/icons/terminal.svg" width="28" align="center" alt=""> Compilar y probar
+
+Necesitas Windows x64, el SDK de .NET 9 y Rust con Cargo, las herramientas de compilación de MSVC y el SDK de Windows.
 
 ```powershell
+rustup target add x86_64-pc-windows-msvc
 dotnet build .\Veltrixa.sln -c Release -p:Platform=x64
-dotnet test .\Veltrixa.sln -c Release -p:Platform=x64
+dotnet test .\Tests\Veltrixa.Tests.csproj -c Release -p:Platform=x64 --no-build
 cargo test --manifest-path .\native\Cargo.toml --target x86_64-pc-windows-msvc
 ```
 
-## 📦 Publicar
+### Generar paquetes
 
 ```powershell
 .\build_installer.ps1
 ```
 
-Genera el portable y, si está instalado Inno Setup 6, el instalador en `dist/`.
-El instalador solicita permisos de administrador para registrar el servicio una sola vez. El servicio queda en modo manual y Veltrixa lo inicia en segundo plano al abrirse. El servicio se detiene al cerrar la última instancia de Veltrixa, incluso si usas «Finalizar tarea». Si instalaste una versión anterior, ejecuta el nuevo instalador una vez para actualizar los permisos de inicio. Veltrixa sigue ejecutándose como usuario normal; con el servicio instalado, limpiar no vuelve a mostrar UAC ni abre una terminal. Si el servicio no está instalado (por ejemplo, en el portable), Windows solicita UAC para esa limpieza.
-
-> ℹ️ Standby es memoria reutilizable y ya forma parte de la memoria disponible. Su tamaño no indica por sí solo un problema.
+El script guarda el ZIP portable en `dist/`. Si encuentra Inno Setup 6, también genera el instalador. Usa `-SkipInstaller` para crear solo el ZIP o `-InstallerOnly` para crear solo el instalador.
