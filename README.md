@@ -1,4 +1,4 @@
-# <img src="Assets/Veltrixa-ardilla-RAM.png" alt="Ardilla con el icono de Veltrixa" width="56" align="center"> Veltrixa
+# <img src="Assets/Veltrixa-ardilla-RAM.png" alt="Ardilla con el icono de Veltrixa" width="72" align="center"> Veltrixa
 
 > Monitor ligero de memoria y hardware para Windows, con panel e isla flotante.
 
