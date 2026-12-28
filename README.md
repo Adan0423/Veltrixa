@@ -74,3 +74,9 @@ cargo test --manifest-path .\native\Cargo.toml --target x86_64-pc-windows-msvc
 ```
 
 El script guarda el ZIP portable en `dist/`. Si encuentra Inno Setup 6, también genera el instalador. Usa `-SkipInstaller` para crear solo el ZIP o `-InstallerOnly` para crear solo el instalador.
+
+## Colaboración
+
+[Adan0423](https://github.com/Adan0423) mantiene Veltrixa y revisa las propuestas que llegan al repositorio oficial. Consulta la [guía de contribución](CONTRIBUTING.md) y el [código de conducta](CODE_OF_CONDUCT.md) antes de enviar un cambio.
+
+Si detectas una vulnerabilidad, [repórtala en privado](SECURITY.md).
