@@ -115,6 +115,7 @@ $serviceDotnetArgs = @(
 if ($LASTEXITCODE -ne 0) {
     throw "dotnet publish del servicio fallo con codigo $LASTEXITCODE. No se generaron paquetes."
 }
+Copy-Item -LiteralPath (Join-Path $ProjectDir 'LICENSE') -Destination (Join-Path $PublishDir 'LICENSE.txt')
 Copy-Item -LiteralPath $ServiceManagerScript -Destination (Join-Path $ServicePublishDir 'Manage-StandbyService.ps1') -Force
 Copy-Item -LiteralPath (Join-Path $ServicePublishDir 'veltrixa-native.exe') -Destination (Join-Path $PublishDir 'veltrixa-native.exe') -Force
 

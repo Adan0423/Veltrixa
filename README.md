@@ -10,6 +10,8 @@ Compatible con **Windows 10 versión 2004 o posterior y Windows 11**, en equipos
 
 [Guía de uso](docs/USO.md) · [Historial de versiones](https://github.com/Adan0423/Veltrixa/releases) · [Reportar un problema](https://github.com/Adan0423/Veltrixa/issues/new)
 
+[Licencia](LICENSE) · [Cómo colaborar](CONTRIBUTING.md) · [Seguridad](SECURITY.md)
+
 ## <img src="docs/icons/monitor.svg" width="28" align="center" alt=""> Primeros pasos
 
 Descarga el instalador `.exe` de la [última versión](https://github.com/Adan0423/Veltrixa/releases/latest) y ejecútalo. Windows solicitará permisos de administrador para registrar el servicio. Después puedes abrir Veltrixa como usuario normal.
@@ -80,3 +82,13 @@ El script guarda el ZIP portable en `dist/`. Si encuentra Inno Setup 6, también
 [Adan0423](https://github.com/Adan0423) mantiene Veltrixa y revisa las propuestas que llegan al repositorio oficial. Consulta la [guía de contribución](CONTRIBUTING.md) y el [código de conducta](CODE_OF_CONDUCT.md) antes de enviar un cambio.
 
 Si detectas una vulnerabilidad, [repórtala en privado](SECURITY.md).
+
+## Licencia
+
+Veltrixa se distribuye bajo la [Sustainable Use License 1.0](LICENSE). Puedes usarla y modificarla gratis para uso personal, fines no comerciales y operaciones internas de tu empresa.
+
+- **Compartir copias.** Solo puedes distribuirlas gratis y con fines no comerciales. Incluye la licencia, conserva los avisos originales e identifica claramente cualquier modificación.
+- **Venta e integración.** La licencia no permite vender Veltrixa, cobrar por distribuirla ni ofrecerla como parte de un producto de pago.
+- **Colaboración voluntaria.** Puedes mantener tus cambios en privado. Si quieres proponerlos para la versión oficial, envía un [pull request](CONTRIBUTING.md).
+
+Los componentes de terceros conservan sus propias licencias. La licencia no concede derechos para presentar otros proyectos con el nombre, el icono o la mascota de Veltrixa.
