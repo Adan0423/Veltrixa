@@ -43,6 +43,7 @@ internal static class CompactStartup
         catch (AbandonedMutexException) { }
         try
         {
+            _ = Task.Run(LocalServiceClient.StartIfInstalled);
             Destination = StartWidget();
             if (_operation is not null) Complete();
             if (Destination != 0) XamlGeneratedProgram.XamlGeneratedMain();

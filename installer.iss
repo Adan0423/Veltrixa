@@ -93,7 +93,7 @@ begin
     ScriptPath := ExpandConstant('{app}\service\Manage-StandbyService.ps1');
     ServicePath := ExpandConstant('{app}\service\Veltrixa.StandbyService.exe');
     if not RunServiceManager(ScriptPath, 'Install', ServicePath, ResultCode) then
-      RaiseException('No se pudo instalar o iniciar el servicio Standby (código ' + IntToStr(ResultCode) + ').');
+      RaiseException('No se pudo instalar o configurar el servicio Standby (código ' + IntToStr(ResultCode) + ').');
   end;
 end;
 

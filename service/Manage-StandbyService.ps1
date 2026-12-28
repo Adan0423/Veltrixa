@@ -70,17 +70,17 @@ try {
                 -BinaryPathName ('"{0}"' -f $fullServicePath) `
                 -DisplayName $ServiceDisplayName `
                 -Description 'Ejecuta la solicitud limitada de liberar memoria Standby de Veltrixa.' `
-                -StartupType Automatic | Out-Null
-            Start-Service -Name $ServiceName
+                -StartupType Manual | Out-Null
 
-            $service = Get-Service -Name $ServiceName
-            try {
-                $service.WaitForStatus(
-                    [System.ServiceProcess.ServiceControllerStatus]::Running,
-                    [TimeSpan]::FromSeconds(30))
+            # Add only SERVICE_START (RP) for interactive users (IU).
+            $dacl = & $ScExe sdshow $ServiceName | Where-Object { $_ -match '^D:' }
+            if ($LASTEXITCODE -ne 0 -or -not $dacl) {
+                throw "No se pudieron leer los permisos de $ServiceName."
             }
-            finally {
-                $service.Dispose()
+            $dacl = ($dacl -split 'S:', 2)[0] + '(A;;RP;;;IU)'
+            & $ScExe sdset $ServiceName $dacl | Out-Null
+            if ($LASTEXITCODE -ne 0) {
+                throw "No se pudo permitir el inicio de $ServiceName."
             }
         }
         'Uninstall' {
