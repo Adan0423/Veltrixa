@@ -4,6 +4,10 @@ using Veltrixa.StandbyService;
 
 Host.CreateDefaultBuilder(args)
     .UseWindowsService(options => options.ServiceName = StandbyPipeWorker.ServiceName)
-    .ConfigureServices(services => services.AddHostedService<StandbyPipeWorker>())
+    .ConfigureServices(services =>
+    {
+        services.AddHostedService<StandbyPipeWorker>();
+        services.AddHostedService<AppLifetimeWorker>();
+    })
     .Build()
     .Run();

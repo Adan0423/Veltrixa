@@ -46,6 +46,6 @@ cargo test --manifest-path .\native\Cargo.toml --target x86_64-pc-windows-msvc
 ```
 
 Genera el portable y, si está instalado Inno Setup 6, el instalador en `dist/`.
-El instalador solicita permisos de administrador para registrar el servicio una sola vez. El servicio queda en modo manual y Veltrixa lo inicia en segundo plano al abrirse. Si instalaste una versión anterior, ejecuta el nuevo instalador una vez para actualizar los permisos de inicio. Veltrixa sigue ejecutándose como usuario normal; con el servicio instalado, limpiar no vuelve a mostrar UAC ni abre una terminal. Si el servicio no está instalado (por ejemplo, en el portable), Windows solicita UAC para esa limpieza.
+El instalador solicita permisos de administrador para registrar el servicio una sola vez. El servicio queda en modo manual y Veltrixa lo inicia en segundo plano al abrirse. El servicio se detiene al cerrar la última instancia de Veltrixa, incluso si usas «Finalizar tarea». Si instalaste una versión anterior, ejecuta el nuevo instalador una vez para actualizar los permisos de inicio. Veltrixa sigue ejecutándose como usuario normal; con el servicio instalado, limpiar no vuelve a mostrar UAC ni abre una terminal. Si el servicio no está instalado (por ejemplo, en el portable), Windows solicita UAC para esa limpieza.
 
 > ℹ️ Standby es memoria reutilizable y ya forma parte de la memoria disponible. Su tamaño no indica por sí solo un problema.

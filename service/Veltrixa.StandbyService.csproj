@@ -6,7 +6,7 @@
     <PlatformTarget>x64</PlatformTarget>
     <RootNamespace>Veltrixa.StandbyService</RootNamespace>
     <AssemblyName>Veltrixa.StandbyService</AssemblyName>
-    <Version>1.2.1</Version>
+    <Version>1.2.2</Version>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <LangVersion>latest</LangVersion>
