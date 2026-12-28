@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="159" height="44" viewBox="0 0 159 44" role="img">
+  <title>PowerShell</title>
+  <rect width="159" height="44" rx="11" fill="#1663B8"/>
+  <g transform="translate(9 6)"><path fill="white" d="M6 6Q6 4 9 4h21q2 0 1.5 2L27 26q-.5 2-3 2H3q-2 0-1.5-2z"/><path stroke="#1663B8" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.6" fill="none" d="m13 10 5 6-9 6m8 0h5"/></g>
+  <text x="49" y="28" fill="white" font-family="Segoe UI,Arial,sans-serif" font-size="17" font-weight="bold">PowerShell</text>
+</svg>

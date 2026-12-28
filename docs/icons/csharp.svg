@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="90" height="44" viewBox="0 0 90 44" role="img">
+  <title>C#</title>
+  <rect width="90" height="44" rx="11" fill="#7736C9"/>
+  <g transform="translate(9 6)"><path fill="#fff" d="M16 2 29 9v14l-13 7-13-7V9z"/><path fill="#7736C9" d="M16 8a8 8 0 1 0 0 16l3-1-2-4a4 4 0 1 1 0-6l2-4z"/><path stroke="#7736C9" stroke-width="1.5" d="M21 12l-1 8m5-8-1 8m-6-6h9m-9 4h9"/></g>
+  <text x="49" y="28" fill="white" font-family="Segoe UI,Arial,sans-serif" font-size="17" font-weight="bold">C#</text>
+</svg>

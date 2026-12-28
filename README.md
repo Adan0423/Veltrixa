@@ -8,6 +8,8 @@
 
 Compatible con **Windows 10 versión 2004 o posterior y Windows 11**, en equipos x64.
 
+[Guía de uso](docs/USO.md) · [Historial de versiones](https://github.com/Adan0423/Veltrixa/releases) · [Reportar un problema](https://github.com/Adan0423/Veltrixa/issues/new)
+
 ## <img src="docs/icons/monitor.svg" width="28" align="center" alt=""> Primeros pasos
 
 Descarga el instalador `.exe` de la [última versión](https://github.com/Adan0423/Veltrixa/releases/latest) y ejecútalo. Windows solicitará permisos de administrador para registrar el servicio. Después puedes abrir Veltrixa como usuario normal.
@@ -26,7 +28,7 @@ Haz clic en el centro del widget para ampliarlo o **haz clic derecho** para ir d
 <details>
 <summary><strong>Temas y frecuencia de actualización</strong></summary>
 
-Puedes elegir entre los temas claro y oscuro. El perfil **Ahorro** reduce la frecuencia de las consultas.
+Puedes elegir **Sistema**, **Claro** u **Oscuro**. El perfil **Ahorro** reduce la frecuencia de las consultas.
 
 | Perfil | RAM | Sensores | Procesos |
 | :--- | ---: | ---: | ---: |
@@ -43,13 +45,15 @@ Puedes elegir entre los temas claro y oscuro. El perfil **Ahorro** reduce la fre
 
 ## <img src="docs/icons/layers.svg" width="28" align="center" alt=""> Lenguajes y tecnologías
 
+[![C#](docs/icons/csharp.svg)](Services/) [![XAML](docs/icons/xaml.svg)](Views/WidgetWindow.xaml) [![Rust](docs/icons/rust.svg)](native/src/) [![PowerShell](docs/icons/powershell.svg)](build_installer.ps1) [![Pascal Script](docs/icons/pascal.svg)](installer.iss)
+
 | Componente | Lenguajes y herramientas | Función |
 | :--- | :--- | :--- |
 | [Interfaz](Views/) | **C# · XAML** · .NET 9 · WinUI 3 | Panel y widget ampliado con MVVM y CommunityToolkit.Mvvm. |
 | [Widget compacto](native/src/widget.rs) | **Rust** · Win32 · GDI | Dibuja la vista compacta y procesa los clics antes de cargar WinUI. |
 | [Monitoreo](Services/) | **C#** · LibreHardwareMonitor · API de Windows | Lee los contadores de memoria, los sensores y el consumo por proceso. |
 | [Servicio](service/) | **C#** · .NET Worker · Named Pipes | Recibe solicitudes locales y ejecuta la limpieza mediante un [componente en Rust](native/src/main.rs). |
-| [Distribución](build_installer.ps1) | **PowerShell** · Inno Setup 6 | Genera el ZIP portable y el instalador para Windows x64. |
+| [Distribución](build_installer.ps1) | **PowerShell** · **Pascal Script** · Inno Setup 6 | Genera el ZIP portable y el instalador para Windows x64. |
 | [Pruebas](.github/workflows/ci.yml) | xUnit · Cargo · GitHub Actions | Compila la solución y ejecuta las pruebas de C# y Rust en Windows. |
 
 ## <img src="docs/icons/terminal.svg" width="28" align="center" alt=""> Compilar y probar
